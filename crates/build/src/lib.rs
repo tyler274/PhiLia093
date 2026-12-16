@@ -16,6 +16,7 @@ const LOGO_RS_TEMPLATE: &str = include_str!("logo.template.rs");
 const LOGO_DOWNSCALE: usize = 2;
 
 /// Pad with zeros the given `data` to a multiple of `block_size`.
+#[cfg(any(kani, test))]
 fn block_pad(data: &mut Vec<u8>, block_size: usize) {
     let needed = data.len().div_ceil(block_size).max(1) * block_size;
 
@@ -24,20 +25,111 @@ fn block_pad(data: &mut Vec<u8>, block_size: usize) {
     }
 }
 
+#[inline]
+fn matches_version_needle(bytes: &[u8], i: usize) -> bool {
+    i + 9 <= bytes.len()
+        && bytes[i] == b'{'
+        && bytes[i + 1] == b'v'
+        && bytes[i + 2] == b'e'
+        && bytes[i + 3] == b'r'
+        && bytes[i + 4] == b's'
+        && bytes[i + 5] == b'i'
+        && bytes[i + 6] == b'o'
+        && bytes[i + 7] == b'n'
+        && bytes[i + 8] == b'}'
+}
+
+#[inline]
+fn starts_with_sbat_header(bytes: &[u8]) -> bool {
+    bytes.len() >= 7
+        && bytes[0] == b's'
+        && bytes[1] == b'b'
+        && bytes[2] == b'a'
+        && bytes[3] == b't'
+        && bytes[4] == b','
+        && bytes[5] == b'1'
+        && bytes[6] == b','
+}
+
+/// Allocation-free SBAT CSV encoder writing into caller-provided `out` and returning the padded
+/// byte length.
+///
+/// Validates the required `sbat,1,` header record, substitutes `{version}`, guarantees a trailing
+/// newline before padding, and zero-pads to a non-zero `block_size` multiple.
+fn encode_sbat_into(
+    sbat_template: &[u8],
+    version: &[u8],
+    block_size: usize,
+    out: &mut [u8],
+) -> Result<usize, &'static str> {
+    let mut pos = 0;
+    let mut i = 0;
+    while i < sbat_template.len() {
+        if matches_version_needle(sbat_template, i) {
+            if pos + version.len() > out.len() {
+                return Err("sbat output buffer too small");
+            }
+            let mut j = 0;
+            while j < version.len() {
+                out[pos] = version[j];
+                pos += 1;
+                j += 1;
+            }
+            i += 9;
+        } else {
+            if pos >= out.len() {
+                return Err("sbat output buffer too small");
+            }
+            out[pos] = sbat_template[i];
+            pos += 1;
+            i += 1;
+        }
+    }
+    if !starts_with_sbat_header(&out[..pos]) {
+        return Err("sbat.csv must start with the sbat,1 header record");
+    }
+    if out[pos - 1] != b'\n' {
+        if pos >= out.len() {
+            return Err("sbat output buffer too small");
+        }
+        out[pos] = b'\n';
+        pos += 1;
+    }
+    let needed = pos.div_ceil(block_size).max(1) * block_size;
+    if needed > out.len() {
+        return Err("sbat output buffer too small");
+    }
+    let mut z = pos;
+    while z < needed {
+        out[z] = 0;
+        z += 1;
+    }
+    Ok(needed)
+}
+
+/// Fallible SBAT CSV encoder used by [`encode_sbat`].
+fn try_encode_sbat(sbat_template: &str, version: &str) -> Result<Vec<u8>, &'static str> {
+    let tmpl = sbat_template.as_bytes();
+    let ver = version.as_bytes();
+    // Upper bound on substituted length before newline + block padding.
+    let max_subst = tmpl
+        .len()
+        .saturating_add(tmpl.len().saturating_mul(ver.len()));
+    let cap = max_subst
+        .saturating_add(1)
+        .div_ceil(SBAT_BLOCK_SIZE)
+        .max(1)
+        .saturating_mul(SBAT_BLOCK_SIZE);
+    let mut buf = vec![0u8; cap];
+    let len = encode_sbat_into(tmpl, ver, SBAT_BLOCK_SIZE, &mut buf)?;
+    buf.truncate(len);
+    Ok(buf)
+}
+
 /// Formats and pads an SBAT CSV template with `version` to a 512-byte multiple,
 /// validating the required `sbat,1,` header and trailing newline.
 fn encode_sbat(sbat_template: &str, version: &str) -> Vec<u8> {
-    let mut sbat = sbat_template.replace("{version}", version);
-    assert!(
-        sbat.starts_with("sbat,1,"),
-        "sbat.csv must start with the sbat,1 header record"
-    );
-    if !sbat.ends_with('\n') {
-        sbat.push('\n');
-    }
-    let mut encoded = sbat.into_bytes();
-    block_pad(&mut encoded, SBAT_BLOCK_SIZE);
-    encoded
+    try_encode_sbat(sbat_template, version).unwrap_or_else(|msg| panic!("{msg}"))
 }
 
 /// Generate an .sbat link section module. This should be coupled with including the sbat module in
@@ -172,6 +264,102 @@ pub fn generate_logo_module() {
 }
 
 #[cfg(test)]
+fn check_block_pad_invariants(initial_len: usize, fill: u8) {
+    let mut data = vec![fill; initial_len];
+    block_pad(&mut data, SBAT_BLOCK_SIZE);
+    assert!(data.len() >= SBAT_BLOCK_SIZE);
+    assert!(data.len() >= initial_len);
+    assert_eq!(data.len() % SBAT_BLOCK_SIZE, 0);
+    assert!(data.len() - initial_len <= SBAT_BLOCK_SIZE);
+    assert!(data[..initial_len].iter().all(|&b| b == fill));
+    assert!(data[initial_len..].iter().all(|&b| b == 0));
+}
+
+#[cfg(test)]
+fn check_sbat_valid_template(suffix: &str, version: &str) {
+    let template = format!("sbat,1,{suffix}");
+    let encoded = try_encode_sbat(&template, version).expect("valid sbat,1, header must succeed");
+    assert!(encoded.len() >= SBAT_BLOCK_SIZE);
+    assert_eq!(encoded.len() % SBAT_BLOCK_SIZE, 0);
+    assert!(encoded.starts_with(b"sbat,1,"));
+    let trimmed = std::str::from_utf8(&encoded)
+        .expect("ASCII/UTF-8 template produces valid UTF-8")
+        .trim_end_matches('\0');
+    assert!(trimmed.ends_with('\n'));
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn block_pad_alignment_and_zero_fill() {
+        const BLOCK: usize = 4;
+        let fill: u8 = kani::any();
+
+        for initial_len in [0usize, 1, 3, 4, 5, 7, 8] {
+            let mut data = vec![fill; initial_len];
+            block_pad(&mut data, BLOCK);
+            assert!(data.len() >= BLOCK);
+            assert!(data.len() >= initial_len);
+            assert_eq!(data.len() & (BLOCK - 1), 0);
+            assert!(data.len() - initial_len <= BLOCK);
+            assert!(data[..initial_len].iter().all(|&b| b == fill));
+            assert!(data[initial_len..].iter().all(|&b| b == 0));
+        }
+    }
+
+    #[kani::proof]
+    fn sbat_block_size_512_rounding_is_nonzero_multiple() {
+        let len: usize = kani::any();
+        kani::assume(len <= 4096);
+        let needed = len.div_ceil(SBAT_BLOCK_SIZE).max(1) * SBAT_BLOCK_SIZE;
+        assert!(needed >= SBAT_BLOCK_SIZE);
+        assert!(needed >= len);
+        assert_eq!(needed & (SBAT_BLOCK_SIZE - 1), 0);
+        assert!(needed - len <= SBAT_BLOCK_SIZE);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn try_encode_sbat_rejects_missing_header() {
+        const BAD: [&[u8]; 6] = [
+            b"",
+            b"sbat",
+            b"sbat,2,x",
+            b"SBAT,1,x",
+            b" sbat,1,",
+            b"sprout,1",
+        ];
+        let mut buf = [0u8; 16];
+        for template in BAD {
+            assert!(encode_sbat_into(template, b"1", 16, &mut buf).is_err());
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn try_encode_sbat_enforces_newline_and_block_multiple() {
+        const BLOCK: usize = 16;
+        const TEMPLATES: [&[u8]; 4] = [
+            b"sbat,1,a",
+            b"sbat,1,a\n",
+            b"sbat,1,{version}",
+            b"sbat,1,{version}\n",
+        ];
+        let mut buf = [0xAAu8; BLOCK];
+        for template in TEMPLATES {
+            let len =
+                encode_sbat_into(template, b"1", BLOCK, &mut buf).expect("valid sbat,1, header");
+            assert_eq!(len, BLOCK);
+            assert!(starts_with_sbat_header(&buf[..len]));
+            assert_eq!(buf[BLOCK - 1], 0);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -194,5 +382,27 @@ mod tests {
             "sprout,1,Edera,sprout,{version},https://sprout.edera.dev\n",
             "0.0.31",
         );
+    }
+
+    #[test]
+    fn twin_block_pad_boundary_lengths() {
+        for len in [0usize, 1, 2, 511, 512, 513, 1023, 1024, 1025] {
+            check_block_pad_invariants(len, 0xA5);
+        }
+    }
+
+    #[test]
+    fn twin_try_encode_sbat_header_and_alignment() {
+        for bad in ["", "sbat", "sbat,2,foo", "SBAT,1,foo", " sbat,1,foo"] {
+            assert!(try_encode_sbat(bad, "0.0.31").is_err(), "{bad:?}");
+        }
+        for suffix in [
+            "",
+            "\n",
+            "SBAT\nsprout,1,Edera,sprout,{version}",
+            &"a".repeat(600),
+        ] {
+            check_sbat_valid_template(suffix, "0.0.31");
+        }
     }
 }
