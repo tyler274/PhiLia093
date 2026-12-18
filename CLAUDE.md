@@ -35,6 +35,8 @@ CI runs `cargo fmt --check`, `cargo build` and `cargo clippy` for both targets, 
 
 To try a change in a real environment, use `./hack/dev/boot.sh [arch]`, or the scripts in `hack/dev/run`
 (for example `smoke.sh`) when there is no terminal or window to use.
+Run QEMU from `nix develop`, which provides QEMU and sets `OVMF_CODE_PATH`/`OVMF_VARS_PATH`; never search
+`/nix/store` for QEMU or firmware.
 
 ## Conventions
 
