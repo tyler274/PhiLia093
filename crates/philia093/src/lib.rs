@@ -25,6 +25,8 @@ use core::fmt;
 
 /// Pure policy helpers for UEFI driver autoloading and removable/LiveUSB fallback boot.
 pub mod boot_discovery;
+/// Pure Flattened Devicetree (FDT v17) header/root validator and Surface Pro 11 helpers.
+pub mod fdt;
 /// Pure helpers for the Linux `EFI_RANDOM_SEED_TABLE_GUID` handoff table.
 pub mod rng;
 

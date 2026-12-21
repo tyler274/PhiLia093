@@ -2,15 +2,7 @@
 
 use anyhow::{Result, bail};
 use eficore_abi::devicetree::InstalledDeviceTree;
-
-/// The magic number at the start of a flattened devicetree.
-const FDT_MAGIC: u32 = 0xd00d_feed;
-
-/// The size of the fixed header of a flattened devicetree.
-const FDT_HEADER_SIZE: usize = 7 * 4;
-
-/// The largest devicetree that is accepted. The Linux stub copies it into a smaller buffer.
-const MAX_DTB_SIZE: usize = 32 * 1024 * 1024;
+use philia093::fdt::{parse_and_validate_fdt_header, validate_surface_pro_11_dtb};
 
 /// A devicetree that is installed for the image that is about to start.
 ///
@@ -21,18 +13,14 @@ pub struct DeviceTree {
 }
 
 impl DeviceTree {
-    /// Checks that `dtb` looks like a flattened devicetree that can be installed.
+    /// Checks that `dtb` has a valid, bounds-checked FDT v16/v17 header.
     fn validate(dtb: &[u8]) -> Result<()> {
-        if dtb.len() < FDT_HEADER_SIZE || dtb.len() > MAX_DTB_SIZE {
-            bail!("the devicetree is {} bytes, which is not valid", dtb.len());
-        }
-        let magic = u32::from_be_bytes([dtb[0], dtb[1], dtb[2], dtb[3]]);
-        let total = u32::from_be_bytes([dtb[4], dtb[5], dtb[6], dtb[7]]) as usize;
-        if magic != FDT_MAGIC {
-            bail!("the file is not a flattened devicetree");
-        }
-        if total < FDT_HEADER_SIZE || total > dtb.len() {
-            bail!("the devicetree has an invalid size");
+        if let Err(err) = parse_and_validate_fdt_header(dtb) {
+            bail!(
+                "the devicetree ({} bytes) is not valid: {:?}",
+                dtb.len(),
+                err
+            );
         }
         Ok(())
     }
@@ -40,6 +28,17 @@ impl DeviceTree {
     /// Validates and installs `dtb` as the devicetree of the machine until dropped.
     pub fn install(dtb: &[u8]) -> Result<Self> {
         Self::validate(dtb)?;
+        Ok(Self {
+            _installed: InstalledDeviceTree::install(dtb)?,
+        })
+    }
+
+    /// Validates a Microsoft Surface Pro 11 (`X1E80100`, `denali-oled`) DTB (header plus required
+    /// root `compatible` strings) and installs it via `EFI_DT_FIXUP_PROTOCOL` / `DTB_TABLE_GUID`.
+    pub fn install_surface_pro_11(dtb: &[u8]) -> Result<Self> {
+        if let Err(err) = validate_surface_pro_11_dtb(dtb) {
+            bail!("Surface Pro 11 X1E80100 devicetree rejected: {:?}", err);
+        }
         Ok(Self {
             _installed: InstalledDeviceTree::install(dtb)?,
         })
