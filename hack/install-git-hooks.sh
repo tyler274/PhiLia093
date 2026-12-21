@@ -4,7 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-for hook in .githooks/pre-commit .githooks/pre-push; do
+for hook in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push; do
   if [ ! -f "$hook" ]; then
     echo "error: missing hook $hook" >&2
     exit 1

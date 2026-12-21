@@ -1,11 +1,21 @@
 # Security Policy
 
+## Supported Versions
+
+Security fixes target the latest commit on `main` and the latest tagged release of `PhiLia093` (`philia093` crate).
+
 ## Reporting Security Issues
 
-The sprout team and community take security bugs in sprout seriously. We appreciate your efforts to responsibly disclose your findings, and will make every effort to acknowledge your contributions.
+We take security bugs in PhiLia093 seriously (especially Secure Boot enforcement, SBAT/`.vdb` revocation checks, TPM2 PCR measurements, `EFI_RNG_PROTOCOL` seed handling, and memory safety).
 
-To report a security issue, you can use the GitHub Security Advisory ["Report a Vulnerability"](https://github.com/edera-dev/sprout/security/advisories/new) tab.
+Please **do not** disclose security vulnerabilities in public issues or pull requests.
 
-You may also report security issues to security@edera.dev if that is the preferred method of reporting.
+To report a vulnerability privately:
 
-The sprout team will send a response indicating the next steps in handling your report. After the initial reply to your report, the security team will keep you informed of the progress towards a fix and full announcement, and may ask for additional information or guidance.
+- Use GitHub Security Advisories: [**Report a Vulnerability**](https://github.com/tyler274/PhiLia093/security/advisories/new).
+
+If a vulnerability also affects upstream **Edera Sprout**, please coordinate disclosure with upstream via [edera-dev/sprout Security Advisories](https://github.com/edera-dev/sprout/security/advisories/new) or `security@edera.dev`.
+
+## Response Process
+
+The maintainer (`@tyler274`) will acknowledge reports, assess impact and affected versions, prepare a fix and regression test, and coordinate disclosure once a patched release is available.

@@ -1,0 +1,50 @@
+name: dco
+
+on:
+  pull_request:
+    types:
+    - opened
+    - edited
+    - reopened
+    - synchronize
+
+permissions:
+  contents: read # Needed to checkout the repository.
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number }}"
+  cancel-in-progress: true
+
+jobs:
+  dco:
+    name: dco sign-off (tier 0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # Needed to inspect pull request commits.
+    steps:
+    - name: harden runner
+      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      with:
+        egress-policy: audit
+
+    - name: checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: verify DCO 1.1 Signed-off-by on every PR commit
+      env:
+        BASE_SHA: "${{ github.event.pull_request.base.sha }}"
+        HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+      run: |
+        set -euo pipefail
+        failed=0
+        for sha in $(git rev-list "${BASE_SHA}..${HEAD_SHA}"); do
+          if ! git log -1 --format='%B' "${sha}" | grep -Eq '^Signed-off-by: .+ <[^<>@]+@[^<>@]+>$'; then
+            echo "::error::Commit ${sha} is missing a DCO 1.1 Signed-off-by trailer."
+            failed=1
+          fi
+        done
+        exit "${failed}"

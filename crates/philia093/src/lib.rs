@@ -2,6 +2,19 @@
 //!
 //! Pure `no_std`, zero-dependency, `#![forbid(unsafe_code)]` definitions shared between
 //! the UEFI bootloader, installer tooling, and downstream kernels.
+//!
+//! ## Core Types
+//!
+//! - [`PhiliaVersion`]: SemVer 2.0.0 release and pre-release version parsing and ordering.
+//! - [`BootHandoffContract`]: Fixed-size 64-byte binary handoff table (`PL093HND`) published
+//!   under [`PHILIA_HANDOFF_GUID_STR`] with IEEE CRC32 integrity verification.
+//! - [`BootPoolKind`], [`BootStage`], [`SecureBootMode`], [`DmaPolicy`], and [`DrtmPolicy`]:
+//!   Canonical boot-phase posture and policy descriptors.
+//!
+//! ## Documentation Targets
+//!
+//! This crate builds without `std` and is documented on `docs.rs` targeting
+//! `x86_64-unknown-uefi` and `aarch64-unknown-uefi`.
 
 #![no_std]
 #![forbid(unsafe_code)]
