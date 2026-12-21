@@ -516,9 +516,9 @@ mod tests {
 
     #[test]
     fn downscale_logo_premultiplied_preserves_alpha_and_bounds() {
-        // 512x512 square image with transparent left half and semi-transparent sakura-pink right half.
-        let src_w = 512;
-        let src_h = 512;
+        // Keep dimensions small so Miri Tree Borrows finishes in milliseconds.
+        let src_w = 16;
+        let src_h = 16;
         let mut src = vec![0u8; src_w * src_h * 4];
         for y in 0..src_h {
             for x in src_w / 2..src_w {
@@ -529,16 +529,23 @@ mod tests {
                 src[idx + 3] = 255;
             }
         }
-        let (w, h, out) = downscale_logo_premultiplied(&src, src_w, src_h, LOGO_MAX_DIM);
-        assert_eq!((w, h), (LOGO_MAX_DIM, LOGO_MAX_DIM));
+        let (w, h, out) = downscale_logo_premultiplied(&src, src_w, src_h, 8);
+        assert_eq!((w, h), (8, 8));
         assert_eq!(out.len(), w * h * 4);
         assert_eq!(&out[0..4], &[0, 0, 0, 0]);
         let right = ((h / 2) * w + (w - 1)) * 4;
         assert_eq!(&out[right..right + 4], &[255, 150, 200, 255]);
 
         // Rectangular image preserves aspect ratio without exceeding max_dim.
-        let rect = vec![200u8; 400 * 200 * 4];
-        let (rw, rh, _) = downscale_logo_premultiplied(&rect, 400, 200, 100);
-        assert_eq!((rw, rh), (100, 50));
+        let rect = vec![200u8; 12 * 6 * 4];
+        let (rw, rh, _) = downscale_logo_premultiplied(&rect, 12, 6, 6);
+        assert_eq!((rw, rh), (6, 3));
+
+        // Semi-transparent input premultiplies RGB channels cleanly (200 * 128 / 255 = 100).
+        let semi = vec![200u8, 100, 50, 128].repeat(4);
+        let (sw, sh, sout) = downscale_logo_premultiplied(&semi, 2, 2, 1);
+        assert_eq!((sw, sh), (1, 1));
+        assert_eq!(&sout[0..4], &[100, 50, 25, 128]);
+        assert!(LOGO_MAX_DIM <= 256);
     }
 }
