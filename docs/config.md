@@ -152,7 +152,7 @@ preset = "elysia"            # "elysia", "high-contrast", or "twilight"
 high-contrast = false        # WCAG AAA >= 7:1 contrast (toggle live with `h`)
 title = "PhiLia093 — Elysian Realm"
 scale = "auto"               # "auto", "1x", "2x", or "3x"
-show-logo = true             # uses assets/logo-elysia-love-elf.png
+show-logo = true             # uses assets/logo-philia093.png
 animate-logo = true
 show-badges = true           # DEF, ELYSIA, NIXOS, ZFS, UKI, EAC, +NP
 show-attestation-footer = true

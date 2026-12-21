@@ -154,7 +154,8 @@ impl LayoutMetrics {
             .saturating_add(cell / 2)
             .saturating_add(footer_rows.saturating_mul(cell + cell / 2));
 
-        let min_panel_chars = 46usize;
+        // Fit the full 66-column hotkey bar without ellipsis when the screen permits.
+        let min_panel_chars = 68usize;
         let max_panel_w = width
             .saturating_sub(margin.saturating_mul(2))
             .min(width * 9 / 10);

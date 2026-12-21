@@ -409,16 +409,20 @@ fn draw_background(fb: &mut Framebuffer, palette: &MenuPalette, high_contrast: b
     if high_contrast {
         return;
     }
-    // Subtle crystalline diamond glints along the upper corners.
+    // Subtle crystalline diamond glints scaled for HiDPI (`1x`/`2x`/`3x`) displays.
     let glint = to_blt(palette.bg_sparkle);
     let gold = to_blt(palette.gold_hairline);
+    let sakura = to_blt(palette.panel_edge);
+    let s = (height / 540).min(width / 640).clamp(1, 3);
     let anchors = [
-        (width / 10, height / 7, 5usize, glint),
-        (width * 9 / 10, height / 6, 4usize, gold),
-        (width / 7, height * 4 / 5, 3usize, gold),
-        (width * 6 / 7, height * 5 / 6, 5usize, glint),
-        (width / 5, height / 3, 3usize, glint),
-        (width * 4 / 5, height * 2 / 5, 3usize, gold),
+        (width / 10, height / 7, 5usize * s, glint),
+        (width * 9 / 10, height / 6, 4usize * s, gold),
+        (width / 7, height * 4 / 5, 3usize * s, gold),
+        (width * 6 / 7, height * 5 / 6, 5usize * s, glint),
+        (width / 5, height / 3, 3usize * s, sakura),
+        (width * 4 / 5, height * 2 / 5, 3usize * s, gold),
+        (width * 13 / 16, height / 8, 2usize * s, sakura),
+        (width / 12, height / 2, 2usize * s, glint),
     ];
     for (cx, cy, r, col) in anchors {
         for d in 0..=r {
@@ -550,32 +554,74 @@ fn draw_centered(
     );
 }
 
+/// Bilinearly samples a premultiplied RGBA pixel from `LOGO` at 8.8 fixed-point coordinates.
+#[inline]
+fn sample_logo_bilinear(u_fp: usize, v_fp: usize) -> [u8; 4] {
+    let x0 = (u_fp >> 8).min(LOGO_WIDTH.saturating_sub(1));
+    let y0 = (v_fp >> 8).min(LOGO_HEIGHT.saturating_sub(1));
+    let x1 = (x0 + 1).min(LOGO_WIDTH.saturating_sub(1));
+    let y1 = (y0 + 1).min(LOGO_HEIGHT.saturating_sub(1));
+    let fx = (u_fp & 0xff) as u32;
+    let fy = (v_fp & 0xff) as u32;
+    let inv_fx = 256 - fx;
+    let inv_fy = 256 - fy;
+
+    let read = |x: usize, y: usize| -> [u32; 4] {
+        let idx = (y * LOGO_WIDTH + x) * 4;
+        if let Some(px) = LOGO.get(idx..idx + 4) {
+            [px[0] as u32, px[1] as u32, px[2] as u32, px[3] as u32]
+        } else {
+            [0; 4]
+        }
+    };
+
+    let p00 = read(x0, y0);
+    let p10 = read(x1, y0);
+    let p01 = read(x0, y1);
+    let p11 = read(x1, y1);
+
+    let w00 = inv_fx * inv_fy;
+    let w10 = fx * inv_fy;
+    let w01 = inv_fx * fy;
+    let w11 = fx * fy;
+
+    let mut out = [0u8; 4];
+    for c in 0..4 {
+        let val = (p00[c] * w00 + p10[c] * w10 + p01[c] * w01 + p11[c] * w11 + 32768) >> 16;
+        out[c] = val.min(255) as u8;
+    }
+    out
+}
+
 fn draw_logo(fb: &mut Framebuffer, layout: &LayoutMetrics, ticks: usize) {
     let Some((x, floor, width, height)) = layout.logo else {
         return;
     };
-    if width == 0 || height == 0 {
+    if width == 0 || height == 0 || LOGO_WIDTH == 0 || LOGO_HEIGHT == 0 {
         return;
     }
 
     let phase = ticks % BOUNCE_TICKS;
     let rise = phase.min(BOUNCE_TICKS - phase) * layout.bounce / (BOUNCE_TICKS / 2);
     let y = floor.saturating_sub(rise);
+    let max_u_fp = LOGO_WIDTH.saturating_sub(1) << 8;
+    let max_v_fp = LOGO_HEIGHT.saturating_sub(1) << 8;
+    let denom_x = width.saturating_sub(1).max(1);
+    let denom_y = height.saturating_sub(1).max(1);
 
     for row in 0..height {
-        let source_row = row * LOGO_HEIGHT / height * LOGO_WIDTH;
+        let v_fp = row.saturating_mul(max_v_fp) / denom_y;
         for column in 0..width {
-            let source = (source_row + column * LOGO_WIDTH / width) * 4;
-            let [red, green, blue, alpha] = LOGO[source..source + 4] else {
-                continue;
-            };
+            let u_fp = column.saturating_mul(max_u_fp) / denom_x;
+            let [red, green, blue, alpha] = sample_logo_bilinear(u_fp, v_fp);
             if alpha == 0 {
                 continue;
             }
             if let Some(pixel) = fb.pixel(x + column, y + row) {
                 let through = 255 - alpha as u32;
-                let blend =
-                    |logo: u8, behind: u8| (logo as u32 + behind as u32 * through / 255) as u8;
+                let blend = |logo: u8, behind: u8| {
+                    (logo as u32 + behind as u32 * through / 255).min(255) as u8
+                };
                 *pixel = BltPixel::new(
                     blend(red, pixel.red),
                     blend(green, pixel.green),
@@ -656,10 +702,26 @@ fn render_base(
             title,
             to_blt(palette.accent),
         );
+        // Subtle champagne-gold crystalline rule beneath the header title.
+        let rule_w = title.chars().count().saturating_mul(GLYPH_SIZE * scale);
+        let rule_y = y
+            .saturating_add(GLYPH_SIZE * scale)
+            .saturating_add(scale * 3);
+        if rule_y < layout.panel.1 {
+            fb.fill_rect(x, rule_y, rule_w, scale, to_blt(palette.gold_hairline));
+            if !high_contrast {
+                let accent_w = rule_w / 3;
+                fb.fill_rect(x, rule_y, accent_w, scale, to_blt(palette.panel_edge));
+            }
+        }
     }
 
     let (panel_x, panel_y, panel_width, panel_height) = layout.panel;
-    let edge = layout.scale;
+    let edge = if high_contrast {
+        layout.scale.saturating_mul(2)
+    } else {
+        layout.scale
+    };
     draw_rounded(
         fb,
         panel_x,

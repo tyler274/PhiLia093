@@ -89,7 +89,7 @@ pub struct MenuThemeConfiguration {
     /// HiDPI scaling mode (`"auto"`, `"1x"`, `"2x"`, or `"3x"`).
     #[serde(default)]
     pub scale: MenuThemeScale,
-    /// Show the Love Elf logo (`assets/logo-elysia-love-elf.png`).
+    /// Show the transparent PhiLia093 emblem (`assets/logo-philia093.png`).
     #[serde(rename = "show-logo", default = "default_true")]
     pub show_logo: bool,
     /// Gently animate the logo while waiting for input.

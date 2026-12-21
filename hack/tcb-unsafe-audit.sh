@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Audits Sprout's Trusted Computing Base (TCB) and `#![forbid(unsafe_code)]` boundary:
-#   1. Verifies every pure-safe crate (`bls`, `build`, `config`, `parsing`, `philia093`, `zfs`,
-#      `nixos-tool`, `boot` library, `eficore`) declares `#![forbid(unsafe_code)]` in its crate root.
+#   1. Verifies every pure-safe crate (`bls`, `build`, `config`, `menu-core`, `parsing`,
+#      `philia093`, `zfs`, `nixos-tool`, `boot` library, `eficore`) declares
+#      `#![forbid(unsafe_code)]` in its crate root.
 #   2. Verifies zero `unsafe` keywords exist in pure-safe crate sources (excluding text templates,
 #      `boot`'s thin `main.rs`/`sbat.rs` entry trampoline, comments, and string literals).
 #   3. Verifies audited ABI crates (`eficore-abi`) deny `unsafe_op_in_unsafe_fn` and
@@ -16,6 +17,7 @@ PURE_SAFE_ROOTS=(
 	"bls:crates/bls/src/lib.rs"
 	"build:crates/build/src/lib.rs"
 	"config:crates/config/src/lib.rs"
+	"menu-core:crates/menu-core/src/lib.rs"
 	"parsing:crates/parsing/src/lib.rs"
 	"philia093:crates/philia093/src/lib.rs"
 	"zfs:crates/zfs/src/lib.rs"

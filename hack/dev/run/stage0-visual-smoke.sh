@@ -11,6 +11,7 @@
 #      containing a foreign \EFI\systemd\systemd-bootx64.efi and verifies byte-for-byte retention.
 #
 # Uses ephemeral PK/KEK/db keys and a temporary directory; never touches /var/lib/sbctl.
+# Optional: set SAVE_SCREENSHOT_DIR=/path to persist PPM/PNG captures and serial logs.
 # Usage: ./hack/dev/run/stage0-visual-smoke.sh [debug|release]
 set -euo pipefail
 
@@ -19,6 +20,62 @@ PROFILE="${1:-debug}"
 TIMEOUT_SECS="${TIMEOUT_SECS:-60}"
 QEMU_ACCEL="${QEMU_ACCEL:-tcg}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
+SAVE_SCREENSHOT_DIR="${SAVE_SCREENSHOT_DIR:-}"
+
+if [[ -n "${SAVE_SCREENSHOT_DIR}" ]]; then
+	mkdir -p "${SAVE_SCREENSHOT_DIR}"
+fi
+
+save_capture() {
+	local src="$1"
+	local name="$2"
+	[[ -n "${SAVE_SCREENSHOT_DIR}" && -f "${src}" ]] || return 0
+	cp "${src}" "${SAVE_SCREENSHOT_DIR}/${name}"
+}
+
+ppm_to_png() {
+	local ppm_src="$1"
+	local png_dst="$2"
+	[[ -n "${SAVE_SCREENSHOT_DIR}" && -f "${ppm_src}" ]] || return 0
+	python3 - "${ppm_src}" "${png_dst}" <<'PY'
+import pathlib, struct, sys, zlib
+
+data = pathlib.Path(sys.argv[1]).read_bytes()
+assert data.startswith(b"P6\n"), "expected binary P6 PPM"
+pos = 3
+tokens = []
+while len(tokens) < 3:
+    while pos < len(data) and data[pos:pos + 1] in b" \t\r\n":
+        pos += 1
+    if data[pos:pos + 1] == b"#":
+        while pos < len(data) and data[pos:pos + 1] != b"\n":
+            pos += 1
+        continue
+    start = pos
+    while pos < len(data) and data[pos:pos + 1] not in b" \t\r\n":
+        pos += 1
+    tokens.append(int(data[start:pos]))
+w, h, maxval = tokens
+assert maxval == 255
+pos += 1
+rgb = data[pos:]
+assert len(rgb) == w * h * 3
+
+raw = bytearray()
+stride = w * 3
+for y in range(h):
+    raw.append(0)
+    raw.extend(rgb[y * stride:(y + 1) * stride])
+
+def chunk(tag: bytes, payload: bytes) -> bytes:
+    crc = zlib.crc32(tag + payload) & 0xffffffff
+    return struct.pack(">I4s", len(payload), tag) + payload + struct.pack(">I", crc)
+
+ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
+pathlib.Path(sys.argv[2]).write_bytes(png)
+PY
+}
 
 case "${PROFILE}" in
 debug)
@@ -321,6 +378,10 @@ assert len(colors) >= 16, f"framebuffer appears blank or flat ({len(colors)} col
 assert pink_pixels >= 100, f"expected Love Elf pink logo pixels in upper half, got {pink_pixels}"
 PY
 
+save_capture "${PPM_GFX}" "stage0-menu.ppm"
+save_capture "${LOG_GFX}" "serial-gfx.log"
+ppm_to_png "${PPM_GFX}" "${SAVE_SCREENSHOT_DIR}/stage0-menu.png"
+
 wait "${QEMU_PID}" 2>/dev/null || true
 QEMU_PID=""
 stop_swtpm
@@ -377,12 +438,20 @@ for needle in \
 	"PHILIA_TABLE_OK version=0.1.0 stage=handoff" \
 	"secure_boot=UserEnforcing" \
 	"dma_locked=0" \
+	"TPM2_PRESENT=1" \
+	"TPM2_PCR_SHA256\[5\]=" \
+	"TPM2_PCR_SHA256\[11\]=" \
+	"TPM2_PCR_SHA256\[12\]=" \
+	"TCG2_EVENT pcr=5 alg=sha256 digest=" \
+	"TCG2_SUMMARY " \
 	"SPROUT_TEST_PAYLOAD_OK"; do
-	grep -q "${needle}" "${LOG_HANDOFF}" || {
+	grep -Eq "${needle}" "${LOG_HANDOFF}" || {
 		cat "${LOG_HANDOFF}" >&2
 		die "Case 2 missing expected marker: ${needle}"
 	}
 done
+grep -E "TPM2_ACTIVE_PCR_BANKS=|TPM2_PCR_SHA256\[(5|11|12)\]=|TCG2_EVENT pcr=(5|11|12) |TCG2_SUMMARY " "${LOG_HANDOFF}" || true
+save_capture "${LOG_HANDOFF}" "serial-handoff.log"
 echo "PASS  philia-handoff-table-and-acpi"
 
 echo "=== Case 3: esp-coexistence-install-verify ==="
@@ -551,6 +620,10 @@ assert black > (w * h) // 2, f"expected high-contrast black background, got {bla
 assert yellow >= 500, f"expected high-contrast yellow selection/gold pixels, got {yellow}"
 assert white >= 500, f"expected high-contrast white text/border pixels, got {white}"
 PY
+
+save_capture "${PPM_HC}" "stage0-hc.ppm"
+save_capture "${LOG_HC}" "serial-hc.log"
+ppm_to_png "${PPM_HC}" "${SAVE_SCREENSHOT_DIR}/stage0-hc.png"
 
 wait "${QEMU_PID}" 2>/dev/null || true
 QEMU_PID=""
