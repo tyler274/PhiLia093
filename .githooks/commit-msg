@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Enforces Developer Certificate of Origin (DCO) 1.1 Signed-off-by trailer.
+set -euo pipefail
+
+MSG_FILE="${1:?missing commit message file path}"
+
+if ! grep -Eq '^Signed-off-by: .+ <[^<>@]+@[^<>@]+>$' "${MSG_FILE}"; then
+  echo "error: commit message is missing a DCO 1.1 Signed-off-by trailer." >&2
+  echo "       Run 'git commit -s' (or add 'Signed-off-by: Your Name <you@example.com>')." >&2
+  exit 1
+fi
