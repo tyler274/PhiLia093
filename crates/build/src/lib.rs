@@ -66,9 +66,9 @@ const SBAT_RS_TEMPLATE: &str = include_str!("sbat.template.rs");
 #[cfg(not(target_os = "uefi"))]
 const LOGO_RS_TEMPLATE: &str = include_str!("logo.template.rs");
 
-/// The factor that the logo is shrunk by, as the source image is larger than the menu needs.
-#[cfg(not(target_os = "uefi"))]
-const LOGO_DOWNSCALE: usize = 2;
+/// Target maximum width or height of the embedded boot logo after area downscaling.
+#[cfg(any(not(target_os = "uefi"), test))]
+const LOGO_MAX_DIM: usize = 160;
 
 /// Pad with zeros the given `data` to a multiple of `block_size`.
 #[cfg(any(kani, test))]
@@ -240,11 +240,56 @@ pub fn generate_sbat_module() {
     fs::write(&rs_file, sbat_rs).expect("unable to write sbat.generated.rs");
 }
 
-/// Generate a logo module from the Love Elf mark in the assets directory of the workspace.
-/// The logo is shrunk by averaging blocks of pixels and is stored as RGBA with premultiplied
-/// alpha, which keeps the work done at boot to blending the pixels onto the framebuffer.
-/// The output is included by a generated logo.generated.rs file.
-/// The source image is 300x233 8-bit RGBA, the same size as `assets/logo-small.png`.
+/// Downscales an 8-bit RGBA image to fit within `max_dim x max_dim` using integer box-area
+/// averaging and stores premultiplied alpha so boot-time rendering reduces to simple blending.
+#[cfg(any(not(target_os = "uefi"), test))]
+fn downscale_logo_premultiplied(
+    source: &[u8],
+    src_w: usize,
+    src_h: usize,
+    max_dim: usize,
+) -> (usize, usize, Vec<u8>) {
+    assert!(src_w > 0 && src_h > 0 && max_dim > 0);
+    assert_eq!(source.len(), src_w * src_h * 4);
+    let (dst_w, dst_h) = if src_w <= max_dim && src_h <= max_dim {
+        (src_w, src_h)
+    } else if src_w >= src_h {
+        (max_dim, (src_h * max_dim / src_w).max(1))
+    } else {
+        ((src_w * max_dim / src_h).max(1), max_dim)
+    };
+
+    let mut pixels = Vec::with_capacity(dst_w * dst_h * 4);
+    for y in 0..dst_h {
+        let y0 = y * src_h / dst_h;
+        let y1 = (((y + 1) * src_h).div_ceil(dst_h)).min(src_h).max(y0 + 1);
+        for x in 0..dst_w {
+            let x0 = x * src_w / dst_w;
+            let x1 = (((x + 1) * src_w).div_ceil(dst_w)).min(src_w).max(x0 + 1);
+            let mut sum = [0u64; 4];
+            let mut count = 0u64;
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let index = (sy * src_w + sx) * 4;
+                    let alpha = source[index + 3] as u64;
+                    for channel in 0..3 {
+                        sum[channel] += source[index + channel] as u64 * alpha / 255;
+                    }
+                    sum[3] += alpha;
+                    count += 1;
+                }
+            }
+            pixels.extend(sum.map(|channel| (channel / count).min(255) as u8));
+        }
+    }
+    (dst_w, dst_h, pixels)
+}
+
+/// Generate a logo module from the transparent PhiLia093 emblem in the workspace assets directory.
+/// The logo is shrunk by box-area averaging and stored as RGBA with premultiplied alpha, keeping
+/// boot-time work to bilinear blending onto the GOP framebuffer.
+/// The output is included by a generated `logo.generated.rs` file.
+/// The source image is `assets/logo-philia093.png` (512x512 8-bit RGBA with alpha transparency).
 #[cfg(not(target_os = "uefi"))]
 pub fn generate_logo_module() {
     use std::fs::File;
@@ -257,10 +302,10 @@ pub fn generate_logo_module() {
     let crate_root =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set"));
 
-    // The logo is in the assets directory at the root of the workspace.
+    // The logo lives in the workspace assets directory.
     // The original Sprout mark stays in assets/logo-small.png; the graphical
-    // menu draws the Love Elf mark added by this fork.
-    let logo_file = crate_root.join("../../assets/logo-elysia-love-elf.png");
+    // menu draws the transparent PhiLia093 emblem.
+    let logo_file = crate_root.join("../../assets/logo-philia093.png");
 
     // Notify Cargo that if the logo changes, we need to regenerate the logo files.
     println!(
@@ -282,31 +327,12 @@ pub fn generate_logo_module() {
     assert_eq!(info.color_type, png::ColorType::Rgba, "logo is not RGBA");
     assert_eq!(info.bit_depth, png::BitDepth::Eight, "logo is not 8-bit");
 
-    // Any pixels on the right and bottom that don't fill a block are dropped.
-    let width = info.width as usize / LOGO_DOWNSCALE;
-    let height = info.height as usize / LOGO_DOWNSCALE;
-    let block = (LOGO_DOWNSCALE * LOGO_DOWNSCALE) as u32;
-
-    let mut pixels = Vec::with_capacity(width * height * 4);
-    for y in 0..height {
-        for x in 0..width {
-            // Sum the premultiplied channels of every pixel in the block.
-            let mut sum = [0u32; 4];
-            for by in 0..LOGO_DOWNSCALE {
-                for bx in 0..LOGO_DOWNSCALE {
-                    let index =
-                        ((y * LOGO_DOWNSCALE + by) * info.width as usize + x * LOGO_DOWNSCALE + bx)
-                            * 4;
-                    let alpha = source[index + 3] as u32;
-                    for channel in 0..3 {
-                        sum[channel] += source[index + channel] as u32 * alpha / 255;
-                    }
-                    sum[3] += alpha;
-                }
-            }
-            pixels.extend(sum.map(|channel| (channel / block) as u8));
-        }
-    }
+    let (width, height, pixels) = downscale_logo_premultiplied(
+        &source,
+        info.width as usize,
+        info.height as usize,
+        LOGO_MAX_DIM,
+    );
 
     // Write the logo.rgba file to the output directory.
     fs::write(output_dir.join("logo.rgba"), &pixels).expect("unable to write logo.rgba");
@@ -486,5 +512,33 @@ mod tests {
         assert!(rendered.contains("driver_blocklist_loaded=true\n"));
         assert!(rendered.contains("driver_blocklist_epoch=5\n"));
         assert!(rendered.contains("tpm2_pcr_banks=0x0000000f\n"));
+    }
+
+    #[test]
+    fn downscale_logo_premultiplied_preserves_alpha_and_bounds() {
+        // 512x512 square image with transparent left half and semi-transparent sakura-pink right half.
+        let src_w = 512;
+        let src_h = 512;
+        let mut src = vec![0u8; src_w * src_h * 4];
+        for y in 0..src_h {
+            for x in src_w / 2..src_w {
+                let idx = (y * src_w + x) * 4;
+                src[idx] = 255;
+                src[idx + 1] = 150;
+                src[idx + 2] = 200;
+                src[idx + 3] = 255;
+            }
+        }
+        let (w, h, out) = downscale_logo_premultiplied(&src, src_w, src_h, LOGO_MAX_DIM);
+        assert_eq!((w, h), (LOGO_MAX_DIM, LOGO_MAX_DIM));
+        assert_eq!(out.len(), w * h * 4);
+        assert_eq!(&out[0..4], &[0, 0, 0, 0]);
+        let right = ((h / 2) * w + (w - 1)) * 4;
+        assert_eq!(&out[right..right + 4], &[255, 150, 200, 255]);
+
+        // Rectangular image preserves aspect ratio without exceeding max_dim.
+        let rect = vec![200u8; 400 * 200 * 4];
+        let (rw, rh, _) = downscale_logo_premultiplied(&rect, 400, 200, 100);
+        assert_eq!((rw, rh), (100, 50));
     }
 }

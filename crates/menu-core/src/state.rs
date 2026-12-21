@@ -899,4 +899,30 @@ mod tests {
         .format_line();
         assert_eq!(line, "SB:ON | TPM2:OK | IOMMU:IVRS | EAC:RO | GOP-FB");
     }
+
+    #[test]
+    fn hotkey_bar_fits_without_truncation_on_standard_and_hidpi_screens() {
+        const HOTKEY_BAR_LEN: usize = 66;
+        for (screen, expected_scale) in [((1280, 800), 1), ((1920, 1080), 2), ((3840, 2160), 3)] {
+            let m = LayoutMetrics::compute(LayoutRequest {
+                screen,
+                entry_count: 3,
+                longest_title_chars: 20,
+                title_len: 25,
+                logo_dims: (160, 160),
+                show_logo: true,
+                animate_logo: false,
+                scale_mode: MenuScaleMode::Auto,
+                extra_footer_rows: 2,
+            });
+            assert_eq!(m.scale, expected_scale);
+            let inner_w = m.panel.2.saturating_sub(m.cell * 3);
+            assert!(
+                inner_w / m.cell >= HOTKEY_BAR_LEN,
+                "panel inner width {inner_w} too narrow for hotkey bar at {screen:?}"
+            );
+            assert!(m.panel.0 + m.panel.2 <= screen.0);
+            assert!(m.panel.1 + m.panel.3 <= screen.1);
+        }
+    }
 }
