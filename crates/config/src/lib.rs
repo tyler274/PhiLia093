@@ -9,6 +9,7 @@ use crate::drivers::DriverDeclaration;
 use crate::entries::EntryDeclaration;
 use crate::extractors::ExtractorDeclaration;
 use crate::generators::GeneratorDeclaration;
+use crate::menu_theme::MenuConfiguration;
 use crate::phases::PhasesConfiguration;
 use crate::security::SecurityConfiguration;
 use crate::zfs::ZfsBootConfiguration;
@@ -22,6 +23,7 @@ pub mod eac;
 pub mod entries;
 pub mod extractors;
 pub mod generators;
+pub mod menu_theme;
 pub mod phases;
 pub mod security;
 pub mod zfs;
@@ -47,6 +49,9 @@ pub struct RootConfiguration {
     /// Settings for each style of boot menu.
     #[serde(rename = "menu-styles", default)]
     pub menu_styles: MenuStylesConfiguration,
+    /// Declarative theme, scaling, and interactive settings (`[menu.theme]`).
+    #[serde(default)]
+    pub menu: MenuConfiguration,
     /// Values to be inserted into the root sprout context.
     #[serde(default)]
     pub values: BTreeMap<String, String>,
@@ -163,6 +168,7 @@ impl Default for RootConfiguration {
             version: latest_version(),
             options: Default::default(),
             menu_styles: Default::default(),
+            menu: Default::default(),
             values: Default::default(),
             drivers: Default::default(),
             extractors: Default::default(),

@@ -8,6 +8,14 @@ use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
 use core::time::Duration;
 use eficore::framebuffer::Framebuffer;
+use philia093_config::menu_theme::{
+    MenuThemeColors, MenuThemeConfiguration, MenuThemePreset, MenuThemeScale,
+};
+use philia093_menu_core::{
+    AttestationSummary, BadgeInput, BadgeKind, EntryBadge, LayoutMetrics, LayoutRequest,
+    MenuEntryMeta, MenuKey, MenuMode, MenuOutcome, MenuPalette, MenuScaleMode, MenuState,
+    MenuThemeId, PaletteOverrides, PowerAction, Rgb, classify_badges, parse_hex_rgb, scroll_window,
+};
 use uefi::boot::{OpenProtocolParams, ScopedProtocol};
 use uefi::proto::ProtocolPointer;
 use uefi::proto::console::gop::{BltPixel, GraphicsOutput};
@@ -16,61 +24,19 @@ use uefi::proto::console::text::{Input, Key, ScanCode};
 use uefi::proto::device_path::DevicePath;
 use uefi::{Event, Handle};
 
-/// How often the countdown and the logo are updated.
+/// How often the countdown and the logo animation are updated.
 const TICK: Duration = Duration::from_millis(125);
 
-/// The number of ticks in one bounce of the logo.
+/// The number of ticks in one bounce cycle of the logo.
 const BOUNCE_TICKS: usize = 16;
 
-/// How many pixels the cursor moves for each millimeter that a relative pointer reports.
+/// How many pixels the cursor moves per millimeter reported by a relative pointer.
 const PIXELS_PER_MILLIMETER: i64 = 8;
 
-/// The title shown above the entries.
-const TITLE: &str = "sprout";
+/// Hotkey legend shown in the footer row.
+const HOTKEY_BAR: &str = "Enter Boot  / Search  e Edit  h Contrast  f Setup  r Reboot  p Off";
 
-/// The hint shown once the countdown has been stopped.
-const HINT: &str = "Pick an entry with the arrow keys.";
-
-/// The hint shown instead of [HINT] when the mouse is in use.
-const HINT_MOUSE: &str = "Pick an entry with the arrow keys or the mouse.";
-
-/// The color of the top of the background, which fades into [BACKGROUND_BOTTOM].
-const BACKGROUND_TOP: (u8, u8, u8) = (0x3a, 0x1c, 0x4e);
-
-/// The color of the bottom of the background.
-const BACKGROUND_BOTTOM: (u8, u8, u8) = (0x16, 0x0c, 0x24);
-
-/// The widest that the status line gets, which the panel has room for.
-const STATUS_WIDEST: &str = "Boot in 999 s.";
-
-/// The color of the panel behind the entries.
-const PANEL: BltPixel = BltPixel::new(0x22, 0x12, 0x34);
-
-/// The color of the edge of the panel, the line below the entries and the scrollbar track.
-const PANEL_EDGE: BltPixel = BltPixel::new(0x4a, 0x2e, 0x66);
-
-/// The color of the pill behind the selected entry, taken from the Sprout logo.
-const PILL_SELECTED: BltPixel = BltPixel::new(0xff, 0x7a, 0xb8);
-
-/// The color of the title.
-const ACCENT: BltPixel = BltPixel::new(0xff, 0xa6, 0xd0);
-
-/// The color of entries that aren't selected.
-const TEXT: BltPixel = BltPixel::new(0xf3, 0xd9, 0xea);
-
-/// The color of the selected entry.
-const TEXT_SELECTED: BltPixel = BltPixel::new(0x3a, 0x10, 0x2c);
-
-/// The color of the status line.
-const TEXT_MUTED: BltPixel = BltPixel::new(0xb9, 0x9a, 0xc9);
-
-/// The color that the cursor is filled with.
-const CURSOR_FILL: BltPixel = BltPixel::new(0xff, 0xff, 0xff);
-
-/// The color of the outline of the cursor.
-const CURSOR_OUTLINE: BltPixel = BltPixel::new(0x3a, 0x10, 0x2c);
-
-/// The shape of the cursor, where `X` is the outline and `.` is the fill.
+/// Mouse cursor bitmap (`X` = outline, `.` = fill).
 const CURSOR: [&str; 16] = [
     "X          ",
     "XX         ",
@@ -90,28 +56,139 @@ const CURSOR: [&str; 16] = [
     "     XXXX  ",
 ];
 
-/// A graphical boot menu that selects entries with the keyboard, or the mouse if enabled.
+/// Outcome returned by [`GraphicalMenu::select_dispatch`].
+pub enum GraphicalMenuOutcome<'a> {
+    /// Boot the chosen entry, optionally with an edited command line.
+    Boot {
+        /// Selected bootable entry.
+        entry: &'a BootableEntry,
+        /// Edited kernel command line (`None` when `elysian-eac` enforces read-only).
+        cmdline_override: Option<String>,
+    },
+    /// Execute a firmware setup, reboot, or poweroff action.
+    Power(PowerAction),
+}
+
+/// Elysia-themed crystalline graphical boot menu powered by `philia093-menu-core`.
 pub struct GraphicalMenu {
-    /// Whether the mouse is used when the firmware has a pointing device.
+    /// Whether pointing devices are enabled.
     pub enable_mouse: bool,
-    /// Whether the logo is drawn next to the name.
+    /// Whether the Love Elf logo is shown beside the title.
     pub enable_logo: bool,
-    /// Whether the logo bounces.
+    /// Whether the logo animates while waiting for input.
     pub enable_animation: bool,
+    /// Declarative `[menu.theme]` settings.
+    pub theme: MenuThemeConfiguration,
+    /// Observed Secure Boot / TPM2 / IOMMU / EAC attestation summary.
+    pub attestation: AttestationSummary,
+}
+
+#[inline]
+const fn to_blt(c: Rgb) -> BltPixel {
+    BltPixel::new(c.r, c.g, c.b)
+}
+
+fn map_preset(preset: MenuThemePreset) -> MenuThemeId {
+    match preset {
+        MenuThemePreset::Elysia => MenuThemeId::Elysia,
+        MenuThemePreset::HighContrast => MenuThemeId::HighContrast,
+        MenuThemePreset::Twilight => MenuThemeId::Twilight,
+    }
+}
+
+fn map_scale(scale: MenuThemeScale) -> MenuScaleMode {
+    match scale {
+        MenuThemeScale::Auto => MenuScaleMode::Auto,
+        MenuThemeScale::Scale1x => MenuScaleMode::Scale1x,
+        MenuThemeScale::Scale2x => MenuScaleMode::Scale2x,
+        MenuThemeScale::Scale3x => MenuScaleMode::Scale3x,
+    }
+}
+
+fn map_overrides(colors: &MenuThemeColors) -> PaletteOverrides {
+    let parse = |opt: &Option<String>| opt.as_deref().and_then(parse_hex_rgb);
+    PaletteOverrides {
+        bg_top: parse(&colors.bg_top),
+        bg_bottom: parse(&colors.bg_bottom),
+        panel: parse(&colors.panel),
+        panel_edge: parse(&colors.panel_edge),
+        accent: parse(&colors.accent),
+        gold: parse(&colors.gold),
+        text: parse(&colors.text),
+        text_selected: parse(&colors.text_selected),
+        text_muted: parse(&colors.text_muted),
+    }
+}
+
+fn resolve_palette(theme: &MenuThemeConfiguration, high_contrast: bool) -> MenuPalette {
+    if high_contrast {
+        return MenuPalette::for_preset(MenuThemeId::HighContrast);
+    }
+    MenuPalette::for_preset(map_preset(theme.preset)).with_overrides(&map_overrides(&theme.colors))
+}
+
+fn build_entry_meta(entries: &[BootableEntry]) -> Vec<MenuEntryMeta> {
+    entries
+        .iter()
+        .map(|entry| {
+            let ctx = entry.context();
+            let cmdline = ctx
+                .get("options")
+                .filter(|s| !s.is_empty())
+                .or_else(|| ctx.get("cmdline").filter(|s| !s.is_empty()))
+                .map_or("", String::as_str)
+                .into();
+            let group_key = String::from(entry.sort_name());
+            let profile_name = if entry.is_extra_profile() {
+                entry
+                    .name()
+                    .strip_prefix(&group_key)
+                    .and_then(|rest| rest.strip_prefix('@'))
+                    .map(String::from)
+            } else {
+                None
+            };
+            MenuEntryMeta {
+                title: String::from(entry.title()),
+                name: String::from(entry.name()),
+                id: entry.id(),
+                group_key,
+                profile_name,
+                is_extra_profile: entry.is_extra_profile(),
+                is_default: entry.is_default(),
+                cmdline,
+            }
+        })
+        .collect()
+}
+
+fn entry_badges(entry: &BootableEntry, extra_profiles: usize, eac_locked: bool) -> Vec<EntryBadge> {
+    let ctx = entry.context();
+    let chainload = ctx.get("chainload").map_or("", String::as_str);
+    let is_uki = chainload.to_ascii_lowercase().ends_with(".efi");
+    let is_zfs = chainload.starts_with("zfs:")
+        || entry.name().to_ascii_lowercase().contains("zfs")
+        || entry.title().to_ascii_lowercase().contains("zfs");
+    let is_shell = entry.declaration().actions.iter().any(|a| a == "shell");
+    classify_badges(BadgeInput {
+        name: entry.name(),
+        title: entry.title(),
+        is_default: entry.is_default(),
+        is_bad: entry.is_bad(),
+        is_uki,
+        is_zfs,
+        is_shell,
+        eac_locked,
+        extra_profile_count: extra_profiles,
+    })
 }
 
 /// The pointing devices of the firmware.
-/// Firmware commonly has both kinds of protocol, even if one has no device behind it.
 struct Mouse {
-    /// A device that reports how far it has moved, like a mouse.
     relative: Option<ScopedProtocol<Pointer>>,
-    /// A device that reports where it is, like a touch screen or the tablet of a virtual machine.
     absolute: Option<ScopedProtocol<AbsolutePointer>>,
 }
 
-/// Open the pointer protocol `P`, preferring the one on the console input handle.
-/// That one belongs to the console splitter, which combines every device and is never removed.
-/// Otherwise, the first device that has the protocol is used.
 fn open_pointer<P: ProtocolPointer + ?Sized>() -> Option<ScopedProtocol<P>> {
     eficore::handle::stdin_handle()
         .and_then(|handle| eficore::handle::open_shared::<P>(handle).ok())
@@ -123,14 +200,12 @@ fn open_pointer<P: ProtocolPointer + ?Sized>() -> Option<ScopedProtocol<P>> {
 }
 
 impl Mouse {
-    /// Open the pointing devices, if the firmware has any.
     fn open() -> Option<Self> {
         let relative = open_pointer::<Pointer>();
         let absolute = open_pointer::<AbsolutePointer>();
         (relative.is_some() || absolute.is_some()).then_some(Self { relative, absolute })
     }
 
-    /// The events that are signaled when a device has input.
     fn events(&self) -> Result<Vec<Event>> {
         let mut events = Vec::new();
         if let Some(pointer) = &self.relative {
@@ -145,8 +220,6 @@ impl Mouse {
             .context("unable to acquire pointer event")
     }
 
-    /// Move `cursor` within `bounds` to where the devices say it is.
-    /// Returns whether the button is held, or [None] if the devices have no new input.
     fn poll(
         &mut self,
         cursor: &mut (usize, usize),
@@ -159,7 +232,6 @@ impl Mouse {
         );
 
         if let Some(pointer) = &mut self.relative {
-            // The movement is in counts, and the device reports how many are in a millimeter.
             let mode = *pointer.mode();
             if let Some(state) = pointer.read_state().context("unable to read pointer")? {
                 let step = |movement: i32, resolution: u64| {
@@ -173,7 +245,6 @@ impl Mouse {
         }
 
         if let Some(pointer) = &mut self.absolute {
-            // The position is somewhere between the minimum and maximum of the device.
             let mode = *pointer.mode();
             if let Some(state) = pointer.read_state().context("unable to read pointer")? {
                 let scale = |value: u64, min: u64, device_max: u64, bound: i64| {
@@ -203,185 +274,26 @@ impl Mouse {
     }
 }
 
-/// The position and size of everything on the framebuffer.
-/// The logo and the name are in a header, with a panel below it that holds the entries.
-struct Layout {
-    /// How many pixels each pixel of the font is drawn as.
-    scale: usize,
-    /// The size of a character in pixels.
-    cell: usize,
-    /// The column that entries start at.
-    x: usize,
-    /// The row that the first entry starts at.
-    y: usize,
-    /// The width of each entry.
-    width: usize,
-    /// The height of each entry.
-    height: usize,
-    /// The space between entries.
-    gap: usize,
-    /// The number of entries that fit on the framebuffer.
-    visible: usize,
-    /// The column, row, width and height of the panel behind the entries.
-    panel: (usize, usize, usize, usize),
-    /// How round the corners of the panel are.
-    radius: usize,
-    /// The column that the text of an entry starts at.
-    text_x: usize,
-    /// How many characters of a title fit in an entry.
-    columns: usize,
-    /// The row of the line between the entries and the status line.
-    footer: usize,
-    /// The column, row, width and height of the logo when it is on the ground, if it is shown.
-    logo: Option<(usize, usize, usize, usize)>,
-    /// How many pixels the logo rises while it bounces.
-    bounce: usize,
-    /// The column, row and scale of the name, if there is room for it.
-    title: Option<(usize, usize, usize)>,
-    /// Whether there are more entries than fit, which adds a scrollbar.
-    scrolls: bool,
-}
-
-impl Layout {
-    /// Calculate the layout of `entries` on a framebuffer of `screen` width and height.
-    fn new(screen: (usize, usize), entries: &[BootableEntry], logo: bool, animate: bool) -> Self {
-        let (width, height) = screen;
-
-        // Large screens get larger text so that it stays readable, but not so large that the
-        // titles take up the whole screen.
-        let scale = (height / 540).min(width / 640).clamp(1, 3);
-        let cell = GLYPH_SIZE * scale;
-        let margin = (cell * 2).max(height / 20).min(width / 8);
-        let padding = cell * 3 / 2;
-        let (row, gap) = (cell * 2, scale * 2);
-        let header_gap = cell * 2;
-
-        // The line between the entries and the status, and the status below it.
-        let footer_height = cell + scale + cell / 2 + cell;
-
-        // The panel is the width of the longest title, but never most of the screen.
-        let longest = entries
-            .iter()
-            .map(|entry| entry.title().chars().count())
-            .max()
-            .unwrap_or(0);
-        let status = HINT.len().max(HINT_MOUSE.len()).max(STATUS_WIDEST.len());
-        let panel_width = ((longest + 3) * cell + padding * 2)
-            .max(40 * cell)
-            .max((status + 8) * cell)
-            .min(width.saturating_sub(margin * 2).min(width * 4 / 5));
-
-        // The header is as tall as the logo, and the logo needs room to bounce.
-        let fit = |logo: usize| {
-            let header = logo + logo / 16;
-            let space = height
-                .saturating_sub(margin * 2 + header + header_gap + padding * 2 + footer_height);
-            let visible = ((space + gap) / (row + gap)).clamp(1, entries.len().max(1));
-            (header, visible)
-        };
-        let mut logo_height = (LOGO_HEIGHT * 2).min(height / 7).max(32);
-        let (mut header, mut visible) = fit(logo_height);
-        // A short screen gets a smaller logo before it loses entries.
-        if visible < entries.len().min(3) {
-            logo_height = (logo_height / 2).max(32);
-            (header, visible) = fit(logo_height);
-        }
-        let logo_width = logo_height * LOGO_WIDTH / LOGO_HEIGHT;
-        let bounce = if animate { logo_height / 16 } else { 0 };
-
-        // The name is next to the logo, if the two fit together.
-        let title_scale = (logo_height / 32).clamp(scale, scale * 3);
-        let title_width = TITLE.len() * GLYPH_SIZE * title_scale;
-        // Without the logo, the name is alone and takes the place of the group.
-        let shown = if logo { logo_width + cell } else { 0 };
-        let fits = shown + title_width <= width.saturating_sub(margin * 2);
-        let group = match (logo, fits) {
-            (true, true) => shown + title_width,
-            (true, false) => logo_width,
-            (false, _) => title_width,
-        };
-        let group_x = width.saturating_sub(group) / 2;
-
-        let list = visible * (row + gap) - gap;
-        let panel_height = padding * 2 + list + footer_height;
-        let top = (height.saturating_sub(header + header_gap + panel_height) / 2).max(margin);
-        let panel_x = width.saturating_sub(panel_width) / 2;
-        let panel_y = top + header + header_gap;
-
-        // The scrollbar is in a column next to the entries.
-        let scrolls = visible < entries.len();
-        let gutter = if scrolls { cell } else { 0 };
-        let list_width = panel_width.saturating_sub(padding * 2 + gutter);
-        let list_y = panel_y + padding;
-
-        Self {
-            scale,
-            cell,
-            x: panel_x + padding,
-            y: list_y,
-            width: list_width,
-            height: row,
-            gap,
-            visible,
-            panel: (panel_x, panel_y, panel_width, panel_height),
-            radius: cell,
-            text_x: panel_x + padding + cell,
-            columns: list_width.saturating_sub(cell * 2) / cell,
-            footer: list_y + list + cell,
-            logo: logo.then_some((group_x, top + bounce, logo_width, logo_height)),
-            bounce,
-            title: fits.then_some((
-                group_x + shown,
-                top + bounce + logo_height.saturating_sub(GLYPH_SIZE * title_scale) / 2,
-                title_scale,
-            )),
-            scrolls,
-        }
-    }
-
-    /// The row that the entry at `slot` on the screen starts at.
-    fn row(&self, slot: usize) -> usize {
-        self.y + slot * (self.height + self.gap)
-    }
-
-    /// The slot of the entry that is at `position`, if there is one.
-    fn slot_at(&self, position: (usize, usize)) -> Option<usize> {
-        let (x, y) = (
-            position.0.checked_sub(self.x)?,
-            position.1.checked_sub(self.y)?,
-        );
-        let slot = y / (self.height + self.gap);
-        (x < self.width && y % (self.height + self.gap) < self.height && slot < self.visible)
-            .then_some(slot)
-    }
-}
-
 /// A display that the menu is drawn to.
 struct Screen {
-    /// The graphics output of the display.
     gop: ScopedProtocol<GraphicsOutput>,
-    /// What is drawn before it is blitted to the display.
     fb: Framebuffer,
-    /// What was last blitted to the display, which only has to be updated where it differs.
     shown: Framebuffer,
-    /// The parts of the menu that never change, which each frame starts from.
     base: Framebuffer,
-    /// Whether the display has had a frame blitted to it.
     drawn: bool,
-    /// Where the entries are on this display.
-    layout: Layout,
-    /// The index of the first entry that is on this display.
+    layout: LayoutMetrics,
     offset: usize,
+    cached_high_contrast: bool,
 }
 
 impl Screen {
-    /// Open every display that the firmware has, or fail if it has none.
-    /// The console splitter has a graphics output that draws to every display. It has no device
-    /// path, so it is only used if there are no outputs for the displays themselves.
+    #[allow(clippy::too_many_arguments)]
     fn open_all(
         entries: &[BootableEntry],
+        theme: &MenuThemeConfiguration,
         enable_logo: bool,
         enable_animation: bool,
+        high_contrast: bool,
     ) -> Result<Vec<Self>> {
         let handles = uefi::boot::find_handles::<GraphicsOutput>()
             .context("unable to find a graphics output")?;
@@ -404,10 +316,18 @@ impl Screen {
             displays
         };
 
+        let longest = entries
+            .iter()
+            .map(|e| e.title().chars().count())
+            .max()
+            .unwrap_or(0);
+        let extra_footer_rows = usize::from(theme.show_attestation_footer) + 1;
+        let palette = resolve_palette(theme, high_contrast);
+        let scale_mode = map_scale(theme.scale);
+        let title_len = theme.title.chars().count();
+
         let mut screens = Vec::new();
         for handle in handles {
-            // Opening it exclusively would disconnect the firmware's text console from the
-            // display, and anything printed after the menu may not show up.
             let Ok(gop) = eficore::handle::open_shared::<GraphicsOutput>(handle) else {
                 continue;
             };
@@ -419,8 +339,18 @@ impl Screen {
             ) else {
                 continue;
             };
-            let layout = Layout::new((width, height), entries, enable_logo, enable_animation);
-            render_base(&mut base, &layout);
+            let layout = LayoutMetrics::compute(LayoutRequest {
+                screen: (width, height),
+                entry_count: entries.len(),
+                longest_title_chars: longest,
+                title_len,
+                logo_dims: (LOGO_WIDTH, LOGO_HEIGHT),
+                show_logo: enable_logo,
+                animate_logo: enable_animation,
+                scale_mode,
+                extra_footer_rows,
+            });
+            render_base(&mut base, &layout, &palette, &theme.title, high_contrast);
             screens.push(Self {
                 gop,
                 fb,
@@ -429,6 +359,7 @@ impl Screen {
                 drawn: false,
                 layout,
                 offset: 0,
+                cached_high_contrast: high_contrast,
             });
         }
 
@@ -438,13 +369,10 @@ impl Screen {
         Ok(screens)
     }
 
-    /// The size of the display in pixels.
     fn size(&self) -> (usize, usize) {
         (self.fb.width(), self.fb.height())
     }
 
-    /// Where `position` on a display of size `from` is on this display, keeping its place
-    /// relative to the edges.
     fn locate(&self, position: (usize, usize), from: (usize, usize)) -> (usize, usize) {
         let scale = |value: usize, to: usize, from: usize| {
             (value * to / from.max(1)).min(to.saturating_sub(1))
@@ -455,45 +383,54 @@ impl Screen {
         )
     }
 
-    /// Scroll so that the `selected` entry is visible.
-    fn scroll_to(&mut self, selected: usize) {
-        if selected < self.offset {
-            self.offset = selected;
-        } else if selected >= self.offset + self.layout.visible {
-            self.offset = selected + 1 - self.layout.visible;
+    fn ensure_base(&mut self, theme: &MenuThemeConfiguration, high_contrast: bool) {
+        if self.cached_high_contrast != high_contrast {
+            let palette = resolve_palette(theme, high_contrast);
+            render_base(
+                &mut self.base,
+                &self.layout,
+                &palette,
+                &theme.title,
+                high_contrast,
+            );
+            self.cached_high_contrast = high_contrast;
+            self.drawn = false;
         }
     }
 }
 
-/// What is shown on the framebuffer.
-struct Scene<'a> {
-    /// The entries that can be chosen.
-    entries: &'a [BootableEntry],
-    /// The index of the selected entry.
-    selected: usize,
-    /// The status line at the bottom of the screen.
-    status: String,
-    /// The number of ticks since the menu was shown, which moves the logo.
-    ticks: usize,
-}
-
-/// Fill `rows` with a gradient from `top` to `bottom`.
-fn draw_background(fb: &mut Framebuffer, top: (u8, u8, u8), bottom: (u8, u8, u8)) {
+/// Fill background with vertical gradient and subtle Elysia crystalline sparkles.
+fn draw_background(fb: &mut Framebuffer, palette: &MenuPalette, high_contrast: bool) {
     let (width, height) = (fb.width(), fb.height());
-    let mix = |from: u8, to: u8, row: usize| {
-        (from as i64 + (to as i64 - from as i64) * row as i64 / height.max(1) as i64) as u8
-    };
     for row in 0..height {
-        let color = BltPixel::new(
-            mix(top.0, bottom.0, row),
-            mix(top.1, bottom.1, row),
-            mix(top.2, bottom.2, row),
-        );
+        let color = to_blt(palette.bg_top.lerp(palette.bg_bottom, row, height.max(1)));
         fb.fill_rect(0, row, width, 1, color);
+    }
+    if high_contrast {
+        return;
+    }
+    // Subtle crystalline diamond glints along the upper corners.
+    let glint = to_blt(palette.bg_sparkle);
+    let gold = to_blt(palette.gold_hairline);
+    let anchors = [
+        (width / 10, height / 7, 5usize, glint),
+        (width * 9 / 10, height / 6, 4usize, gold),
+        (width / 7, height * 4 / 5, 3usize, gold),
+        (width * 6 / 7, height * 5 / 6, 5usize, glint),
+        (width / 5, height / 3, 3usize, glint),
+        (width * 4 / 5, height * 2 / 5, 3usize, gold),
+    ];
+    for (cx, cy, r, col) in anchors {
+        for d in 0..=r {
+            let span = d.saturating_mul(2).saturating_add(1);
+            if cy >= r - d {
+                fb.fill_rect(cx.saturating_sub(d), cy - (r - d), span, 1, col);
+            }
+            fb.fill_rect(cx.saturating_sub(d), cy + (r - d), span, 1, col);
+        }
     }
 }
 
-/// Fill a rectangle that has rounded corners of `radius`.
 fn draw_rounded(
     fb: &mut Framebuffer,
     x: usize,
@@ -508,7 +445,6 @@ fn draw_rounded(
     }
     let radius = radius.min(height / 2).min(width / 2);
     for row in 0..height {
-        // How far the row is from the edge, where the corners curve in.
         let edge = row.min(height - 1 - row);
         let inset = if edge >= radius {
             0
@@ -528,7 +464,6 @@ fn draw_rounded(
     }
 }
 
-/// Fill a rectangle with the shape of a pill, which has fully rounded ends.
 fn draw_pill(
     fb: &mut Framebuffer,
     x: usize,
@@ -540,7 +475,6 @@ fn draw_pill(
     draw_rounded(fb, x, y, width, height, height / 2, color);
 }
 
-/// Draw `glyph` at `x` and `y`, with each pixel of it drawn as `scale` by `scale` pixels.
 fn draw_glyph(
     fb: &mut Framebuffer,
     x: usize,
@@ -556,7 +490,6 @@ fn draw_glyph(
     }
 }
 
-/// Draw `text` starting at `x` and `y`, cut off with an ellipsis if it is over `columns` characters.
 fn draw_text(
     fb: &mut Framebuffer,
     x: usize,
@@ -594,7 +527,6 @@ fn draw_text(
     }
 }
 
-/// Draw `text` in the middle of `x` and `width` at `y`.
 fn draw_centered(
     fb: &mut Framebuffer,
     x: usize,
@@ -604,21 +536,31 @@ fn draw_centered(
     text: &str,
     color: BltPixel,
 ) {
-    let columns = width / (GLYPH_SIZE * scale);
-    let used = text.chars().count().min(columns) * GLYPH_SIZE * scale;
-    draw_text(fb, x + (width - used) / 2, y, scale, columns, text, color);
+    let cell = (GLYPH_SIZE * scale).max(1);
+    let columns = width / cell;
+    let used = text.chars().count().min(columns) * cell;
+    draw_text(
+        fb,
+        x + width.saturating_sub(used) / 2,
+        y,
+        scale,
+        columns,
+        text,
+        color,
+    );
 }
 
-/// Draw the logo above the entries, bouncing a little with each of `ticks`.
-fn draw_logo(fb: &mut Framebuffer, layout: &Layout, ticks: usize) {
+fn draw_logo(fb: &mut Framebuffer, layout: &LayoutMetrics, ticks: usize) {
     let Some((x, floor, width, height)) = layout.logo else {
         return;
     };
+    if width == 0 || height == 0 {
+        return;
+    }
 
-    // The logo rises and falls by up to `bounce` pixels.
     let phase = ticks % BOUNCE_TICKS;
     let rise = phase.min(BOUNCE_TICKS - phase) * layout.bounce / (BOUNCE_TICKS / 2);
-    let y = floor - rise;
+    let y = floor.saturating_sub(rise);
 
     for row in 0..height {
         let source_row = row * LOGO_HEIGHT / height * LOGO_WIDTH;
@@ -630,7 +572,6 @@ fn draw_logo(fb: &mut Framebuffer, layout: &Layout, ticks: usize) {
             if alpha == 0 {
                 continue;
             }
-            // The channels are premultiplied, so the color is the logo plus what shows through.
             if let Some(pixel) = fb.pixel(x + column, y + row) {
                 let through = 255 - alpha as u32;
                 let blend =
@@ -645,28 +586,45 @@ fn draw_logo(fb: &mut Framebuffer, layout: &Layout, ticks: usize) {
     }
 }
 
-/// Draw the track and the thumb of the scrollbar, which shows where `offset` is in `total`.
-fn draw_scrollbar(fb: &mut Framebuffer, layout: &Layout, offset: usize, total: usize) {
-    let height = layout.visible * (layout.height + layout.gap) - layout.gap;
+fn draw_scrollbar(
+    fb: &mut Framebuffer,
+    layout: &LayoutMetrics,
+    palette: &MenuPalette,
+    offset: usize,
+    total: usize,
+) {
+    if total == 0 {
+        return;
+    }
+    let height = layout
+        .visible
+        .saturating_mul(layout.height + layout.gap)
+        .saturating_sub(layout.gap);
     let x = layout.x + layout.width + layout.cell / 2 - layout.scale;
     let width = layout.scale * 2;
-    fb.fill_rect(x, layout.y, width, height, PANEL_EDGE);
+    fb.fill_rect(x, layout.y, width, height, to_blt(palette.panel_edge));
 
     let thumb = (height * layout.visible / total)
         .max(layout.cell)
         .min(height);
     let travel = total.saturating_sub(layout.visible).max(1);
-    let y = layout.y + (height - thumb) * offset.min(travel) / travel;
-    draw_rounded(fb, x, y, width, thumb, width / 2, ACCENT);
+    let y = layout.y + (height.saturating_sub(thumb)) * offset.min(travel) / travel;
+    draw_rounded(fb, x, y, width, thumb, width / 2, to_blt(palette.accent));
 }
 
-/// Draw the cursor with its tip at `position`.
-fn draw_cursor(fb: &mut Framebuffer, scale: usize, position: (usize, usize)) {
+fn draw_cursor(
+    fb: &mut Framebuffer,
+    palette: &MenuPalette,
+    scale: usize,
+    position: (usize, usize),
+) {
+    let outline = to_blt(palette.cursor_outline);
+    let fill = to_blt(palette.cursor_fill);
     for (row, line) in CURSOR.iter().enumerate() {
         for (column, shape) in line.bytes().enumerate() {
             let color = match shape {
-                b'X' => CURSOR_OUTLINE,
-                b'.' => CURSOR_FILL,
+                b'X' => outline,
+                b'.' => fill,
                 _ => continue,
             };
             fb.fill_rect(
@@ -680,11 +638,24 @@ fn draw_cursor(fb: &mut Framebuffer, scale: usize, position: (usize, usize)) {
     }
 }
 
-/// Draw the parts of the menu that never change to the framebuffer.
-fn render_base(fb: &mut Framebuffer, layout: &Layout) {
-    draw_background(fb, BACKGROUND_TOP, BACKGROUND_BOTTOM);
+fn render_base(
+    fb: &mut Framebuffer,
+    layout: &LayoutMetrics,
+    palette: &MenuPalette,
+    title: &str,
+    high_contrast: bool,
+) {
+    draw_background(fb, palette, high_contrast);
     if let Some((x, y, scale)) = layout.title {
-        draw_text(fb, x, y, scale, TITLE.len(), TITLE, ACCENT);
+        draw_text(
+            fb,
+            x,
+            y,
+            scale,
+            title.chars().count(),
+            title,
+            to_blt(palette.accent),
+        );
     }
 
     let (panel_x, panel_y, panel_width, panel_height) = layout.panel;
@@ -696,125 +667,395 @@ fn render_base(fb: &mut Framebuffer, layout: &Layout) {
         panel_width,
         panel_height,
         layout.radius,
-        PANEL_EDGE,
+        to_blt(palette.panel_edge),
     );
-    draw_rounded(
-        fb,
-        panel_x + edge,
-        panel_y + edge,
-        panel_width.saturating_sub(edge * 2),
-        panel_height.saturating_sub(edge * 2),
-        layout.radius.saturating_sub(edge),
-        PANEL,
-    );
+    // Secondary champagne-gold crystalline hairline border inside the outer sakura rim.
+    let inner_inset = edge * 2;
+    if !high_contrast && panel_width > inner_inset * 2 && panel_height > inner_inset * 2 {
+        draw_rounded(
+            fb,
+            panel_x + edge,
+            panel_y + edge,
+            panel_width.saturating_sub(edge * 2),
+            panel_height.saturating_sub(edge * 2),
+            layout.radius.saturating_sub(edge),
+            to_blt(palette.gold_hairline),
+        );
+        draw_rounded(
+            fb,
+            panel_x + inner_inset,
+            panel_y + inner_inset,
+            panel_width.saturating_sub(inner_inset * 2),
+            panel_height.saturating_sub(inner_inset * 2),
+            layout.radius.saturating_sub(inner_inset),
+            to_blt(palette.panel),
+        );
+    } else {
+        draw_rounded(
+            fb,
+            panel_x + edge,
+            panel_y + edge,
+            panel_width.saturating_sub(edge * 2),
+            panel_height.saturating_sub(edge * 2),
+            layout.radius.saturating_sub(edge),
+            to_blt(palette.panel),
+        );
+    }
 
-    // The line between the entries and the status line.
+    // Divider line separating the entry list from the status/attestation footer.
     let inner = panel_width.saturating_sub(layout.cell * 3);
     let inner_x = panel_x + layout.cell * 3 / 2;
-    fb.fill_rect(inner_x, layout.footer, inner, layout.scale, PANEL_EDGE);
+    fb.fill_rect(
+        inner_x,
+        layout.footer_y,
+        inner,
+        layout.scale,
+        to_blt(palette.gold_hairline),
+    );
 }
 
-/// Draw the whole menu to the framebuffer, which already has the [render_base] drawn.
-fn render(
+fn badge_colors(
+    kind: BadgeKind,
+    palette: &MenuPalette,
+    high_contrast: bool,
+) -> (BltPixel, BltPixel) {
+    if high_contrast {
+        return match kind {
+            BadgeKind::EacLocked | BadgeKind::BadCounter => {
+                (to_blt(palette.lock_bg), to_blt(palette.lock_fg))
+            }
+            _ => (to_blt(palette.badge_bg), to_blt(palette.badge_fg)),
+        };
+    }
+    match kind {
+        BadgeKind::EacLocked | BadgeKind::BadCounter => {
+            (to_blt(palette.lock_bg), to_blt(palette.lock_fg))
+        }
+        BadgeKind::Default | BadgeKind::Profiles => (
+            to_blt(palette.gold_hairline),
+            to_blt(Rgb::new(0x28, 0x14, 0x26)),
+        ),
+        _ => (to_blt(palette.badge_bg), to_blt(palette.badge_fg)),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_frame(
     fb: &mut Framebuffer,
-    layout: &Layout,
-    scene: &Scene,
+    layout: &LayoutMetrics,
+    palette: &MenuPalette,
+    theme: &MenuThemeConfiguration,
+    attestation: &AttestationSummary,
+    entries: &[BootableEntry],
+    state: &MenuState,
     offset: usize,
+    ticks: usize,
     cursor: Option<(usize, usize)>,
 ) {
-    draw_logo(fb, layout, scene.ticks);
+    let high_contrast = state.high_contrast();
+    draw_logo(fb, layout, ticks);
 
-    let (panel_x, _, panel_width, _) = layout.panel;
-    for (slot, (index, entry)) in scene
-        .entries
-        .iter()
-        .enumerate()
-        .skip(offset)
-        .take(layout.visible)
-        .enumerate()
-    {
-        let row = layout.row(slot);
-        let text_row = row + (layout.height - layout.cell) / 2;
-        // Only the selected entry has a pill, which keeps the list calm.
-        let text = if index == scene.selected {
-            draw_pill(
+    let (panel_x, panel_y, panel_width, _) = layout.panel;
+    let inner_x = panel_x + layout.cell * 3 / 2;
+    let inner_w = panel_width.saturating_sub(layout.cell * 3);
+
+    // Optional mode header strip above entries for Search or UKI profile sub-menu.
+    match state.mode() {
+        MenuMode::Search { query } => {
+            let strip = format!("Search: {}_", query);
+            draw_text(
                 fb,
-                layout.x,
-                row,
-                layout.width,
-                layout.height,
-                PILL_SELECTED,
+                inner_x,
+                panel_y + layout.cell / 2,
+                layout.scale,
+                inner_w / layout.cell.max(1),
+                &strip,
+                to_blt(palette.accent),
             );
-            TEXT_SELECTED
-        } else {
-            TEXT
-        };
+        }
+        MenuMode::Profiles { parent_index, .. } => {
+            let parent_title = entries
+                .get(*parent_index)
+                .map(|e| e.title())
+                .unwrap_or("UKI");
+            let strip = format!("< Back  |  Profiles: {}", parent_title);
+            draw_text(
+                fb,
+                inner_x,
+                panel_y + layout.cell / 2,
+                layout.scale,
+                inner_w / layout.cell.max(1),
+                &strip,
+                to_blt(palette.gold),
+            );
+        }
+        _ => {}
+    }
+
+    let visible_indices = state.visible_entry_indices();
+    let selected_row = state.selected_row();
+
+    if let MenuMode::EditCmdline {
+        entry_index,
+        buffer,
+        cursor: edit_pos,
+        read_only,
+    } = state.mode()
+    {
+        let title = entries
+            .get(*entry_index)
+            .map(|e| e.title())
+            .unwrap_or("entry");
+        let heading = format!("Kernel Command Line: {}", title);
+        let max_cols = inner_w / layout.cell.max(1);
         draw_text(
             fb,
-            layout.text_x,
-            text_row,
+            inner_x,
+            layout.y,
             layout.scale,
-            layout.columns,
-            entry.title(),
-            text,
+            max_cols,
+            &heading,
+            to_blt(palette.text),
         );
+        if *read_only {
+            let banner_y = layout.y + layout.cell * 2;
+            draw_rounded(
+                fb,
+                inner_x,
+                banner_y,
+                inner_w,
+                layout.cell * 2,
+                layout.scale * 3,
+                to_blt(palette.lock_bg),
+            );
+            let msg = if state.eac_locked() {
+                "READ-ONLY: elysian-eac enforces immutable cmdline"
+            } else {
+                "READ-ONLY: cmdline editor disabled by config"
+            };
+            draw_centered(
+                fb,
+                inner_x,
+                inner_w,
+                banner_y + layout.cell / 2,
+                layout.scale,
+                msg,
+                to_blt(palette.lock_fg),
+            );
+        }
+        let box_y = layout.y + layout.cell * 5;
+        let display_buf = if *read_only {
+            buffer.clone()
+        } else {
+            let pos = (*edit_pos).min(buffer.len());
+            format!("{}|{}", &buffer[..pos], &buffer[pos..])
+        };
+        draw_rounded(
+            fb,
+            inner_x,
+            box_y,
+            inner_w,
+            layout.cell * 2,
+            layout.scale * 2,
+            to_blt(palette.badge_bg),
+        );
+        draw_text(
+            fb,
+            inner_x + layout.cell / 2,
+            box_y + layout.cell / 2,
+            layout.scale,
+            max_cols.saturating_sub(1),
+            &display_buf,
+            to_blt(palette.badge_fg),
+        );
+    } else if visible_indices.is_empty() {
+        draw_centered(
+            fb,
+            inner_x,
+            inner_w,
+            layout.y + layout.cell,
+            layout.scale,
+            "No matching entries",
+            to_blt(palette.text_muted),
+        );
+    } else {
+        for (slot, (vis_pos, &entry_idx)) in visible_indices
+            .iter()
+            .enumerate()
+            .skip(offset)
+            .take(layout.visible)
+            .enumerate()
+        {
+            let entry = &entries[entry_idx];
+            let row_y = layout.row_y(slot);
+            let text_row = row_y + (layout.height.saturating_sub(layout.cell)) / 2;
+            let is_selected = vis_pos == selected_row;
+            let text_color = if is_selected {
+                draw_pill(
+                    fb,
+                    layout.x,
+                    row_y,
+                    layout.width,
+                    layout.height,
+                    to_blt(palette.pill_selected),
+                );
+                to_blt(palette.text_selected)
+            } else {
+                to_blt(palette.text)
+            };
+
+            let mut badges_px = 0usize;
+            if theme.show_badges {
+                let extra_profiles = if matches!(state.mode(), MenuMode::Profiles { .. }) {
+                    0
+                } else {
+                    state.extra_profile_count(entry_idx)
+                };
+                let badges = entry_badges(entry, extra_profiles, state.eac_locked());
+                let mut right_x = layout.x + layout.width - layout.cell / 2;
+                for badge in badges.iter().rev() {
+                    let b_w = (badge.label.len() + 2) * layout.cell;
+                    if b_w + layout.cell * 6 >= layout.width.saturating_sub(badges_px) {
+                        break;
+                    }
+                    right_x = right_x.saturating_sub(b_w);
+                    let (bg, fg) = badge_colors(badge.kind, palette, high_contrast);
+                    let b_h = layout.cell + layout.scale * 2;
+                    let b_y = row_y + layout.height.saturating_sub(b_h) / 2;
+                    draw_rounded(fb, right_x, b_y, b_w, b_h, b_h / 2, bg);
+                    draw_text(
+                        fb,
+                        right_x + layout.cell,
+                        b_y + layout.scale,
+                        layout.scale,
+                        badge.label.len(),
+                        &badge.label,
+                        fg,
+                    );
+                    right_x = right_x.saturating_sub(layout.scale * 3);
+                    badges_px += b_w + layout.scale * 3;
+                }
+            }
+
+            let avail_cols =
+                layout.width.saturating_sub(layout.cell * 2 + badges_px) / layout.cell.max(1);
+            draw_text(
+                fb,
+                layout.text_x,
+                text_row,
+                layout.scale,
+                avail_cols,
+                entry.title(),
+                text_color,
+            );
+        }
+
+        if visible_indices.len() > layout.visible {
+            draw_scrollbar(fb, layout, palette, offset, visible_indices.len());
+        }
     }
 
-    if layout.scrolls {
-        draw_scrollbar(fb, layout, offset, scene.entries.len());
-    }
-
-    // The status line is below the line across the panel, with the position when it scrolls.
-    let inner = panel_width.saturating_sub(layout.cell * 3);
-    let inner_x = panel_x + layout.cell * 3 / 2;
-    let status_row = layout.footer + layout.scale + layout.cell / 2;
-    // The position is at the right edge, so the status keeps clear of it on both sides.
-    let keep_clear = if layout.scrolls { layout.cell * 8 } else { 0 };
+    // Status row below divider.
+    let status_row = layout.footer_y + layout.scale + layout.cell / 2;
+    let status = match state.mode() {
+        MenuMode::EditCmdline {
+            read_only: true, ..
+        } => String::from("Enter Boot (unchanged)  Esc Cancel"),
+        MenuMode::EditCmdline {
+            read_only: false, ..
+        } => String::from("Enter Boot with edited cmdline  Esc Cancel"),
+        _ => match state.remaining_ms() {
+            Some(ms) => format!("Boot in {} s.", ms.div_ceil(1000)),
+            None if matches!(state.mode(), MenuMode::Profiles { .. }) => {
+                String::from("Left/Esc Back  Enter Boot Profile")
+            }
+            None if matches!(state.mode(), MenuMode::Search { .. }) => {
+                String::from("Type to filter  Enter Boot  Esc Clear")
+            }
+            None => format!(
+                "{}/{}  {}",
+                selected_row.saturating_add(1).min(visible_indices.len()),
+                visible_indices.len(),
+                if high_contrast { "WCAG-AAA" } else { "Elysia" }
+            ),
+        },
+    };
     draw_centered(
         fb,
-        inner_x + keep_clear,
-        inner.saturating_sub(keep_clear * 2),
+        inner_x,
+        inner_w,
         status_row,
         layout.scale,
-        &scene.status,
-        TEXT_MUTED,
+        &status,
+        to_blt(palette.text_muted),
     );
-    if layout.scrolls {
-        let position = format!("{}/{}", scene.selected + 1, scene.entries.len());
-        let width = position.len() * layout.cell;
-        draw_text(
+
+    let line_step = layout.cell + layout.cell / 2;
+    let mut next_row = status_row + line_step;
+
+    if theme.show_attestation_footer {
+        let att_line = attestation.format_line();
+        draw_centered(
             fb,
-            (inner_x + inner).saturating_sub(width),
-            status_row,
+            inner_x,
+            inner_w,
+            next_row,
             layout.scale,
-            position.len(),
-            &position,
-            TEXT_MUTED,
+            &att_line,
+            to_blt(palette.gold),
         );
+        next_row += line_step;
     }
 
+    draw_centered(
+        fb,
+        inner_x,
+        inner_w,
+        next_row,
+        layout.scale,
+        HOTKEY_BAR,
+        to_blt(palette.text_muted),
+    );
+
     if let Some(position) = cursor {
-        draw_cursor(fb, layout.scale, position);
+        draw_cursor(fb, palette, layout.scale, position);
     }
 }
 
-/// Run the menu until an entry is chosen, returning the index of that entry.
-/// The `selected` entry is booted if there is no input before `timeout` passes.
-/// Without a timeout, the menu waits for the user.
+fn translate_key(key: Key) -> Option<MenuKey> {
+    match key {
+        Key::Special(ScanCode::UP) => Some(MenuKey::Up),
+        Key::Special(ScanCode::DOWN) => Some(MenuKey::Down),
+        Key::Special(ScanCode::LEFT) => Some(MenuKey::Left),
+        Key::Special(ScanCode::RIGHT) => Some(MenuKey::Right),
+        Key::Special(ScanCode::HOME) => Some(MenuKey::Home),
+        Key::Special(ScanCode::END) => Some(MenuKey::End),
+        Key::Special(ScanCode::PAGE_UP) => Some(MenuKey::PageUp),
+        Key::Special(ScanCode::PAGE_DOWN) => Some(MenuKey::PageDown),
+        Key::Special(ScanCode::ESCAPE) => Some(MenuKey::Escape),
+        Key::Special(ScanCode::DELETE) => Some(MenuKey::Delete),
+        Key::Printable(c) => match char::from(c) {
+            '\r' | '\n' => Some(MenuKey::Enter),
+            '\x08' | '\x7f' => Some(MenuKey::Backspace),
+            '\t' => Some(MenuKey::Tab),
+            ch => Some(MenuKey::Char(ch)),
+        },
+        _ => None,
+    }
+}
+
 fn run(
     input: &mut Input,
     mut mouse: Option<Mouse>,
     screens: &mut [Screen],
-    timeout: Option<Duration>,
+    theme: &MenuThemeConfiguration,
+    attestation: &AttestationSummary,
     entries: &[BootableEntry],
-    selected: usize,
-) -> Result<usize> {
-    // The cursor moves within the first screen, and is shown at the same place on the others.
+    state: &mut MenuState,
+) -> Result<MenuOutcome> {
     let bounds = screens[0].size();
     let page = screens[0].layout.visible;
-    let last = entries.len() - 1;
 
-    // The events that wake the menu up, which are keys and pointer input.
     let mut events = Vec::from([input
         .wait_for_key_event()
         .context("unable to acquire key event")?]);
@@ -822,35 +1063,36 @@ fn run(
         events.extend(mouse.events()?);
     }
 
-    let mut scene = Scene {
-        entries,
-        selected,
-        status: String::new(),
-        ticks: 0,
-    };
     let mut cursor = mouse.as_ref().map(|_| (bounds.0 / 2, bounds.1 / 2));
-    // The time left before booting, or None once input stops the countdown.
-    let mut remaining = timeout;
     let mut button_down = false;
+    let mut ticks = 0usize;
 
     loop {
-        scene.status = match remaining {
-            Some(remaining) => format!("Boot in {} s.", remaining.as_millis().div_ceil(1000)),
-            None if mouse.is_some() => String::from(HINT_MOUSE),
-            None => String::from(HINT),
-        };
+        let high_contrast = state.high_contrast();
+        let palette = resolve_palette(theme, high_contrast);
+        let vis_len = state.visible_entry_indices().len();
         for screen in screens.iter_mut() {
-            screen.scroll_to(scene.selected);
-            let cursor = cursor.map(|position| screen.locate(position, bounds));
+            screen.ensure_base(theme, high_contrast);
+            screen.offset = scroll_window(
+                state.selected_row(),
+                screen.offset,
+                screen.layout.visible,
+                vis_len,
+            );
+            let cursor_pos = cursor.map(|position| screen.locate(position, bounds));
             screen.fb.copy_from(&screen.base);
-            render(
+            render_frame(
                 &mut screen.fb,
                 &screen.layout,
-                &scene,
+                &palette,
+                theme,
+                attestation,
+                entries,
+                state,
                 screen.offset,
-                cursor,
+                ticks,
+                cursor_pos,
             );
-            // Only the first frame has to fill the display, the rest only change parts of it.
             if screen.drawn {
                 screen.fb.blit_changes(&screen.shown, &mut screen.gop)?;
             } else {
@@ -860,49 +1102,27 @@ fn run(
             core::mem::swap(&mut screen.fb, &mut screen.shown);
         }
 
-        // Wake up every tick to move the logo and update the countdown.
         if wait_for_events(&events, Some(TICK))?.is_none() {
-            scene.ticks += 1;
-            if let Some(left) = remaining {
-                let left = left.saturating_sub(TICK);
-                if left.is_zero() {
-                    return Ok(scene.selected);
-                }
-                remaining = Some(left);
+            ticks = ticks.wrapping_add(1);
+            let outcome = state.tick(TICK.as_millis() as u64);
+            if !matches!(outcome, MenuOutcome::Pending) {
+                return Ok(outcome);
             }
             continue;
         }
 
-        // Some firmware signals an event without any input being available.
-        if let Some(key) = input.read_key().context("unable to read key")? {
-            remaining = None;
-            match key {
-                Key::Special(ScanCode::UP) => scene.selected = scene.selected.saturating_sub(1),
-                Key::Special(ScanCode::DOWN) => scene.selected = (scene.selected + 1).min(last),
-                Key::Special(ScanCode::HOME) => scene.selected = 0,
-                Key::Special(ScanCode::END) => scene.selected = last,
-                Key::Special(ScanCode::PAGE_UP) => {
-                    scene.selected = scene.selected.saturating_sub(page)
-                }
-                Key::Special(ScanCode::PAGE_DOWN) => {
-                    scene.selected = (scene.selected + page).min(last)
-                }
-
-                // Serial consoles may send a line feed instead of a carriage return.
-                Key::Printable(c) if matches!(char::from(c), '\r' | '\n') => {
-                    return Ok(scene.selected);
-                }
-
-                _ => {}
+        if let Some(raw_key) = input.read_key().context("unable to read key")?
+            && let Some(key) = translate_key(raw_key)
+        {
+            let outcome = state.handle_key(key, page);
+            if !matches!(outcome, MenuOutcome::Pending) {
+                return Ok(outcome);
             }
         }
 
         if let (Some(mouse), Some(cursor)) = (mouse.as_mut(), cursor.as_mut())
             && let Some(down) = mouse.poll(cursor, bounds)?
         {
-            remaining = None;
-
-            // Hovering over an entry selects it, and pressing the button boots it.
             let hovered = screens.iter().find_map(|screen| {
                 let position = screen.locate(*cursor, bounds);
                 screen
@@ -910,10 +1130,13 @@ fn run(
                     .slot_at(position)
                     .map(|slot| screen.offset + slot)
             });
-            if let Some(entry) = hovered {
-                scene.selected = entry;
+            if let Some(row) = hovered {
+                state.select_visible_row(row);
                 if down && !button_down {
-                    return Ok(scene.selected);
+                    let outcome = state.handle_key(MenuKey::Enter, page);
+                    if !matches!(outcome, MenuOutcome::Pending) {
+                        return Ok(outcome);
+                    }
                 }
             }
             button_down = down;
@@ -921,40 +1144,102 @@ fn run(
     }
 }
 
-impl BootMenu for GraphicalMenu {
-    /// Selects an entry using the graphical menu.
-    /// The menu is drawn to every display, and fails if the firmware has none.
-    fn select<'a>(
+impl GraphicalMenu {
+    /// Displays the graphical menu and returns the chosen boot entry or power action.
+    pub fn select_dispatch<'a>(
         &self,
         timeout: Option<Duration>,
         entries: &'a [BootableEntry],
-    ) -> Result<&'a BootableEntry> {
+    ) -> Result<GraphicalMenuOutcome<'a>> {
         let default = entries
             .iter()
             .position(|entry| entry.is_default())
             .context("no default entry available")?;
 
-        // If the timeout is zero, boot the default entry without showing the menu.
-        if timeout.is_some_and(|timeout| timeout.is_zero()) {
-            return Ok(&entries[default]);
+        if timeout.is_some_and(|t| t.is_zero()) {
+            return Ok(GraphicalMenuOutcome::Boot {
+                entry: &entries[default],
+                cmdline_override: None,
+            });
         }
 
-        let mut screens = Screen::open_all(entries, self.enable_logo, self.enable_animation)?;
+        let start_hc =
+            self.theme.high_contrast || self.theme.preset == MenuThemePreset::HighContrast;
+        let mut screens = Screen::open_all(
+            entries,
+            &self.theme,
+            self.enable_logo,
+            self.enable_animation,
+            start_hc,
+        )?;
         log::info!(
-            "graphical boot menu opened: screens={} logo={} animation={}",
+            "graphical boot menu opened: screens={} logo={} animation={} preset={:?} hc={} eac_locked={}",
             screens.len(),
             self.enable_logo,
-            self.enable_animation
+            self.enable_animation,
+            self.theme.preset,
+            start_hc,
+            self.attestation.eac_locked
         );
         let mut mouse = self.enable_mouse.then(Mouse::open).flatten();
+        let meta = build_entry_meta(entries);
+        let timeout_ms = timeout.map(|d| d.as_millis().min(u64::MAX as u128) as u64);
+        let mut state = MenuState::new(
+            meta,
+            timeout_ms,
+            start_hc,
+            self.attestation.eac_locked,
+            self.theme.enable_editor,
+            self.theme.enable_search,
+            self.theme.enable_hotkeys,
+        );
 
         let result = uefi::system::with_stdin(|input| {
-            run(input, mouse.take(), &mut screens, timeout, entries, default)
+            run(
+                input,
+                mouse.take(),
+                &mut screens,
+                &self.theme,
+                &self.attestation,
+                entries,
+                &mut state,
+            )
         });
 
-        // Clear the console so that anything printed after the menu is readable.
-        let _ = uefi::system::with_stdout(|output| output.clear());
+        // Guard against null ConOut on INSYDE H2O firmware (upstream #96).
+        if eficore::handle::stdout_handle().is_some() {
+            let _ = uefi::system::with_stdout(|output| output.clear());
+        }
 
-        Ok(&entries[result?])
+        match result? {
+            MenuOutcome::Boot {
+                entry_index,
+                cmdline_override,
+            } => Ok(GraphicalMenuOutcome::Boot {
+                entry: &entries[entry_index],
+                cmdline_override,
+            }),
+            MenuOutcome::Power(action) => Ok(GraphicalMenuOutcome::Power(action)),
+            MenuOutcome::Pending => Ok(GraphicalMenuOutcome::Boot {
+                entry: &entries[default],
+                cmdline_override: None,
+            }),
+        }
+    }
+}
+
+impl BootMenu for GraphicalMenu {
+    fn select<'a>(
+        &self,
+        timeout: Option<Duration>,
+        entries: &'a [BootableEntry],
+    ) -> Result<&'a BootableEntry> {
+        match self.select_dispatch(timeout, entries)? {
+            GraphicalMenuOutcome::Boot { entry, .. } => Ok(entry),
+            GraphicalMenuOutcome::Power(_) => entries
+                .iter()
+                .find(|e| e.is_default())
+                .context("no default entry available"),
+        }
     }
 }

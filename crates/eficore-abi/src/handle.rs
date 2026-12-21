@@ -36,6 +36,16 @@ pub fn stdin_handle() -> Option<Handle> {
     unsafe { Handle::from_ptr(table.as_ref().stdin_handle) }
 }
 
+/// Returns the console output handle (`ConOutHandle`) from the active `EFI_SYSTEM_TABLE`,
+/// if the system table is initialized and the handle is non-null.
+pub fn stdout_handle() -> Option<Handle> {
+    let table = uefi::table::system_table_raw()?;
+    // SAFETY: `system_table_raw()` returns the live `EFI_SYSTEM_TABLE` installed by
+    // `#[uefi::entry]`. Per the UEFI specification, `ConOutHandle` is either null or a
+    // valid `EFI_HANDLE` while Boot Services are active.
+    unsafe { Handle::from_ptr(table.as_ref().stdout_handle) }
+}
+
 /// Open the protocol `P` on `handle` without taking it from the firmware.
 /// An exclusive open makes the firmware disconnect every driver that is using the protocol,
 /// which for a disk or a partition would remove the filesystem Sprout is running from.

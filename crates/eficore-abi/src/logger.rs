@@ -78,6 +78,15 @@ impl Log for Logger {
     fn flush(&self) {}
 }
 
+/// Returns `true` when the global logger has an active UEFI `ConOut` protocol pointer.
+///
+/// Firmware such as INSYDE H2O can leave `ConOut` unavailable while GOP is active
+/// (upstream issue #96), so callers must not assume log output is visible.
+#[must_use]
+pub fn has_output() -> bool {
+    !LOGGER.output().is_null()
+}
+
 /// Initialize the logging environment, calling panic if something goes wrong.
 pub fn init() {
     // Retrieve the stdout handle and set it as the output for the global logger.

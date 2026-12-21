@@ -1,0 +1,11 @@
+[package]
+name = "philia093-menu-core"
+description = "Pure-safe no_std state, theme, layout, and fallback core for the PhiLia093 Elysia boot menu"
+license.workspace = true
+version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

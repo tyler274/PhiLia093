@@ -140,6 +140,35 @@ bls-strict-mode = false
 When `menu-timeout` is not set anywhere, the menu shows for 10 seconds, or is hidden in strict mode. The
 sources are ranked in [The bootloader interface](#the-bootloader-interface).
 
+## `menu.theme`
+
+Declarative visual theme, HiDPI scaling, and interactive feature flags for the
+PhiLia093 Elysia graphical boot menu. Existing `[menu-styles.graphical]` keys
+continue to work alongside `[menu.theme]`.
+
+```toml
+[menu.theme]
+preset = "elysia"            # "elysia", "high-contrast", or "twilight"
+high-contrast = false        # WCAG AAA >= 7:1 contrast (toggle live with `h`)
+title = "PhiLia093 — Elysian Realm"
+scale = "auto"               # "auto", "1x", "2x", or "3x"
+show-logo = true             # uses assets/logo-elysia-love-elf.png
+animate-logo = true
+show-badges = true           # DEF, ELYSIA, NIXOS, ZFS, UKI, EAC, +NP
+show-attestation-footer = true
+enable-editor = true         # always forced read-only when [security.eac] mode = "enforce"
+enable-search = true         # live `/` substring search
+enable-hotkeys = true        # `f` setup, `r` reboot, `p` poweroff
+
+[menu.theme.colors]          # optional #RRGGBB overrides
+accent = "#9a1b57"
+gold = "#8a5c16"
+```
+
+When `ConOut` (`SimpleTextOutputProtocol`) is unavailable on firmware such as
+INSYDE H2O while GOP is active, `simple` and `basic` menu styles automatically
+promote to the graphical GOP menu with a diagnostic warning (`GOP-FB`).
+
 ## `menu-styles`
 
 Settings for a particular menu style. Only the graphical menu has any.

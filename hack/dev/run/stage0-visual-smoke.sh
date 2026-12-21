@@ -202,6 +202,13 @@ autoconfigure = true
 enable-logo = true
 enable-animation = false
 
+[menu.theme]
+preset = "elysia"
+scale = "auto"
+show-logo = true
+show-badges = true
+show-attestation-footer = true
+
 [security]
 dma-lock-policy = "best-effort"
 drtm-policy = "best-effort"
@@ -417,4 +424,137 @@ AFTER_CONF_SHA="$(sha256sum "${COEX_ESP}/loader/entries/foreign.conf" | awk '{pr
 [[ "${FOREIGN_CONF_SHA}" == "${AFTER_CONF_SHA}" ]] || die "foreign loader entry modified!"
 echo "PASS  esp-coexistence-install-verify"
 
-echo "ALL STAGE 0 CHECKS PASSED (3/3)"
+echo "=== Case 4: stage0-high-contrast-aaa ==="
+TOML_HC="${WORKDIR}/sprout-hc.toml"
+cat >"${TOML_HC}" <<'EOF'
+version = 1
+
+[options]
+menu-style = "graphical"
+menu-timeout = 30
+autoconfigure = true
+
+[menu.theme]
+preset = "high-contrast"
+high-contrast = true
+scale = "auto"
+show-logo = true
+show-badges = true
+show-attestation-footer = true
+
+[security]
+dma-lock-policy = "best-effort"
+drtm-policy = "best-effort"
+EOF
+
+IMG_HC="${WORKDIR}/stage0-hc.img"
+VARS_HC="${WORKDIR}/VARS_hc.fd"
+LOG_HC="${WORKDIR}/serial-hc.log"
+QMP_HC="${WORKDIR}/qmp-hc.sock"
+PPM_HC="${WORKDIR}/stage0-hc.ppm"
+TPM_HC="${WORKDIR}/tpm-hc"
+cp "${ENROLLED_VARS}" "${VARS_HC}"
+chmod u+w "${VARS_HC}"
+pack_esp "${IMG_HC}" "${TOML_HC}"
+start_swtpm "${TPM_HC}"
+rm -f "${LOG_HC}" "${QMP_HC}" "${PPM_HC}"
+
+qemu-system-x86_64 \
+	-machine "q35,accel=${QEMU_ACCEL},smm=on" \
+	-global driver=cfi.pflash01,property=secure,value=on \
+	-m 512M \
+	-cpu qemu64 \
+	-vga std \
+	-display none \
+	-no-reboot \
+	-serial "file:${LOG_HC}" \
+	-qmp "unix:${QMP_HC},server=on,wait=off" \
+	-chardev "socket,id=chrtpm,path=${TPM_HC}/swtpm-sock" \
+	-tpmdev emulator,id=tpm0,chardev=chrtpm \
+	-device tpm-tis,tpmdev=tpm0 \
+	-drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+	-drive "if=pflash,format=raw,file=${VARS_HC}" \
+	-drive "if=ide,format=raw,file=${IMG_HC}" \
+	-net none &
+QEMU_PID=$!
+
+found_hc=0
+for _ in $(seq 1 "$((TIMEOUT_SECS * 2))"); do
+	if [[ -f "${LOG_HC}" ]] && grep -q "graphical boot menu opened:.*hc=true" "${LOG_HC}"; then
+		found_hc=1
+		break
+	fi
+	kill -0 "${QEMU_PID}" 2>/dev/null || break
+	sleep 0.5
+done
+[[ "${found_hc}" == "1" ]] || {
+	cat "${LOG_HC}" >&2 || true
+	die "high-contrast graphical boot menu did not open in time"
+}
+sleep 2
+
+python3 - "${QMP_HC}" "${PPM_HC}" <<'PY'
+import json
+import socket
+import sys
+import time
+
+sock_path, ppm_path = sys.argv[1:3]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(sock_path)
+f = s.makefile("rwb", buffering=0)
+f.readline()
+f.write(json.dumps({"execute": "qmp_capabilities"}).encode() + b"\n")
+assert "return" in json.loads(f.readline().decode())
+f.write(json.dumps({"execute": "screendump", "arguments": {"filename": ppm_path}}).encode() + b"\n")
+resp = json.loads(f.readline().decode())
+assert "return" in resp, f"screendump failed: {resp}"
+time.sleep(0.2)
+f.write(json.dumps({"execute": "quit"}).encode() + b"\n")
+s.close()
+
+data = open(ppm_path, "rb").read()
+assert data.startswith(b"P6\n"), "expected binary P6 PPM screendump"
+pos = 3
+tokens = []
+while len(tokens) < 3:
+    while pos < len(data) and data[pos:pos + 1] in b" \t\r\n":
+        pos += 1
+    if data[pos:pos + 1] == b"#":
+        while pos < len(data) and data[pos:pos + 1] != b"\n":
+            pos += 1
+        continue
+    start = pos
+    while pos < len(data) and data[pos:pos + 1] not in b" \t\r\n":
+        pos += 1
+    tokens.append(int(data[start:pos]))
+w, h, maxval = tokens
+pos += 1
+pixels = data[pos:]
+assert len(pixels) == w * h * 3
+
+black = 0
+yellow = 0
+white = 0
+for i in range(0, len(pixels), 3):
+    r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+    if r == 0 and g == 0 and b == 0:
+        black += 1
+    elif r >= 240 and g >= 240 and b <= 20:
+        yellow += 1
+    elif r >= 240 and g >= 240 and b >= 240:
+        white += 1
+
+print(f"HC PPM {w}x{h}: black={black} yellow={yellow} white={white}")
+assert black > (w * h) // 2, f"expected high-contrast black background, got {black}"
+assert yellow >= 500, f"expected high-contrast yellow selection/gold pixels, got {yellow}"
+assert white >= 500, f"expected high-contrast white text/border pixels, got {white}"
+PY
+
+wait "${QEMU_PID}" 2>/dev/null || true
+QEMU_PID=""
+stop_swtpm
+echo "PASS  stage0-high-contrast-aaa"
+
+echo "ALL STAGE 0 CHECKS PASSED (4/4)"

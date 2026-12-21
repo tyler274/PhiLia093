@@ -7,6 +7,9 @@ pub type Glyph = [u8; GLYPH_SIZE];
 /// Three dots, which are drawn where a title is cut off.
 pub const ELLIPSIS: Glyph = [0x00, 0x00, 0x00, 0x00, 0x00, 0xDB, 0xDB, 0x00];
 
+/// Horizontal em-dash glyph (`\u{2014}`) used in the `PhiLia093 — Elysian Realm` title.
+const EM_DASH: Glyph = [0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00];
+
 /// The glyphs for the printable ASCII characters from space to tilde.
 /// This is the public domain 8x8 font that is commonly used by hobby operating systems.
 const GLYPHS: [Glyph; 95] = [
@@ -109,6 +112,9 @@ const GLYPHS: [Glyph; 95] = [
 
 /// Get the glyph for `c`, or a question mark for anything that isn't printable ASCII.
 pub fn glyph(c: char) -> &'static Glyph {
+    if c == '\u{2014}' || c == '\u{2013}' {
+        return &EM_DASH;
+    }
     let index = if c.is_ascii() && (' '..='~').contains(&c) {
         c as usize - ' ' as usize
     } else {
