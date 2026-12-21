@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="assets/logo-elysia-love-elf-large.png" alt="Sprout — Hi♪ Love Elf♥ emblem" width="260" />
+<img src="assets/logo-philia093.png" alt="PhiLia093 — Hi♪ Love Elf♥ emblem" width="240" />
 
 # PhiLia093
 
-> **Note:** PhiLia093 is a fork of [Edera Sprout](https://github.com/edera-dev/sprout), preserving Edera's Apache-2.0 license and copyright notice (see [NOTICE](NOTICE) and [LICENSE](LICENSE)).
+> **Note:** PhiLia093 is a standalone repository originally derived from [Edera Sprout](https://github.com/edera-dev/sprout), preserving Edera's Apache-2.0 license and copyright notice (see [NOTICE](NOTICE) and [LICENSE](LICENSE)). Upstream changes are monitored via [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml).
 
-**Hi♪ Love Elf♥ Fork — Programmable UEFI Secure Bootloader**
+**Hi♪ Love Elf♥ — Programmable UEFI Secure Bootloader**
 
-[![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-f4a6c6?style=for-the-badge&labelColor=3d2142)](https://github.com/tyler274/sprout)
-[![Upstream](https://img.shields.io/badge/fork%20of-Edera%20Sprout-f5d69b?style=for-the-badge&labelColor=3d2142)](https://github.com/edera-dev/sprout)
+[![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-f4a6c6?style=for-the-badge&labelColor=3d2142)](https://github.com/tyler274/PhiLia093)
+[![Upstream](https://img.shields.io/badge/based%20on-Edera%20Sprout-f5d69b?style=for-the-badge&labelColor=3d2142)](https://github.com/edera-dev/sprout)
 [![License](https://img.shields.io/badge/license-Apache%202.0-ffd9e8?style=for-the-badge&labelColor=3d2142)](LICENSE)
 
-<sub>**Elysian Systems Stack:** **Sprout** (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/moss-kernel) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
+<sub>**Elysian Systems Stack:** [Elysian-Realm](https://github.com/tyler274/elysian-realm) (Hi♪ Love Elf♥) · **PhiLia093** (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/moss-kernel) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
 
 </div>
 
@@ -21,11 +21,9 @@
 </p>
 
 
-Sprout is a programmable UEFI bootloader written in Rust.
+PhiLia093 is a programmable UEFI Secure Bootloader written in Rust (supporting Boot-on-ZFS).
 
-It is in use at Edera today in development environments and is intended to ship to production soon.
-
-This repository is a fork of [Edera's Sprout](https://github.com/edera-dev/sprout). The product name stays **Sprout**, and the project remains Edera's Apache-2.0 bootloader. The extra emblem is original fan-inspired Elysia **Hi♪ Love Elf♥** artwork (*Honkai Impact 3rd* motif, not official HoYoverse assets) styled in pearlescent white, sakura pink, and champagne gold so it reads sharply on dark UEFI boot screens. The graphical boot menu draws `assets/logo-elysia-love-elf.png`; the original sprout logos in `assets/` are unchanged.
+Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Legacy repo `tyler274/sprout` is archived read-only; `Elysia` transitions from `moss-kernel` under `DAB-669`.)*
 
 The name "Sprout" is derived from our company name "Edera" which means "ivy."
 Given that Sprout is the first thing intended to start on an Edera system, the name was apt.
