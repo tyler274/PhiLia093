@@ -1,18 +1,25 @@
 use crate::context::SproutContext;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::rc::Rc;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use anyhow::{Context, Result};
 use eficore::guard::DropGuard;
 use eficore::loader::source::ImageSource;
 use eficore::loader::{ImageLoadRequest, ImageLoader};
 use log::{info, warn};
+use philia093::boot_discovery::{
+    AUTOLOAD_DRIVER_DIRS, MAX_AUTOLOAD_DRIVERS, ascii_lowercase_cmp, efi_path_basename,
+    is_autoload_driver_filename,
+};
 use philia093_config::drivers::{DriverDeclaration, DriverProvides};
+use uefi::CString16;
 use uefi::boot::SearchType;
+use uefi::fs::{FileSystem, Path};
 use uefi::proto::media::block::BlockIO;
 use uefi::proto::media::disk::{DiskIo, DiskIo2};
+use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::{Handle, Identify};
 
 /// Loads the driver specified by the `driver` declaration.
@@ -128,4 +135,106 @@ pub fn load(
 
     // We've now loaded all the drivers, so we can return.
     Ok(())
+}
+
+/// Discovers autoloadable `.efi` drivers under [`AUTOLOAD_DRIVER_DIRS`] on the bootloader ESP,
+/// skipping any basename already declared in `declared`, deduplicating across directories in
+/// precedence order, and bounding the list to [`MAX_AUTOLOAD_DRIVERS`].
+fn discover_autoload_driver_paths(
+    context: &SproutContext,
+    declared: &BTreeMap<String, DriverDeclaration>,
+) -> Result<Vec<String>> {
+    let loaded_image_path = context.root().loaded_image_path()?;
+    let root = eficore::path::device_path_root(loaded_image_path)
+        .context("unable to get loaded image device root")?;
+    let root_path = eficore::path::text_to_device_path(&root)
+        .context("unable to parse loaded image device root")?;
+    let fs_handle = uefi::boot::locate_device_path::<SimpleFileSystem>(&mut &*root_path.to_boxed())
+        .context("unable to locate bootloader filesystem for driver autoload")?;
+
+    let mut seen_basenames: BTreeSet<String> = declared
+        .values()
+        .map(|drv| efi_path_basename(&context.stamp(&drv.path)).to_ascii_lowercase())
+        .collect();
+
+    let fs_proto = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(fs_handle)
+        .context("unable to open bootloader filesystem for driver autoload")?;
+    let mut fs = FileSystem::new(fs_proto);
+
+    let mut selected = Vec::new();
+    for dir in AUTOLOAD_DRIVER_DIRS {
+        if selected.len() >= MAX_AUTOLOAD_DRIVERS {
+            break;
+        }
+        let Ok(dir_c16) = CString16::try_from(*dir) else {
+            continue;
+        };
+        let Ok(iter) = fs.read_dir(Path::new(&dir_c16)) else {
+            continue;
+        };
+        let mut names = Vec::new();
+        for entry_res in iter {
+            let Ok(entry) = entry_res else {
+                continue;
+            };
+            if !entry.is_regular_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string();
+            if is_autoload_driver_filename(&name) {
+                names.push(name);
+            }
+        }
+        names.sort_by(|a, b| ascii_lowercase_cmp(a, b));
+        for name in names {
+            if selected.len() >= MAX_AUTOLOAD_DRIVERS {
+                warn!("driver autoload cap ({MAX_AUTOLOAD_DRIVERS}) reached; skipping {name}");
+                break;
+            }
+            let key = name.to_ascii_lowercase();
+            if !seen_basenames.insert(key) {
+                continue;
+            }
+            selected.push(format!("{dir}\\{name}"));
+        }
+    }
+    Ok(selected)
+}
+
+/// Loads any autoloaded UEFI drivers found under [`AUTOLOAD_DRIVER_DIRS`].
+///
+/// Each driver goes through [`load_driver`] (enforcing Secure Boot, Shim, and `.vdb` blocklist
+/// policy). Individual drivers that fail verification or start are warned and skipped so an
+/// unrelated optional `.efi` cannot prevent booting a valid signed kernel.
+pub fn load_autoload(
+    context: Rc<SproutContext>,
+    declared: &BTreeMap<String, DriverDeclaration>,
+) -> Result<usize> {
+    let paths = discover_autoload_driver_paths(&context, declared)?;
+    if paths.is_empty() {
+        return Ok(0);
+    }
+
+    let mut loaded_count = 0usize;
+    for path in paths {
+        let decl = DriverDeclaration {
+            path: path.clone(),
+            provides: DriverProvides::Any,
+        };
+        match load_driver(context.clone(), &decl) {
+            Ok(()) => {
+                info!("autoloaded driver: {path}");
+                loaded_count += 1;
+            }
+            Err(err) => {
+                warn!("skipping autoloaded driver {path}: {err:#}");
+            }
+        }
+    }
+
+    if loaded_count > 0 {
+        reconnect(DriverProvides::Any).context("unable to reconnect autoloaded drivers")?;
+        info!("reconnected controllers after autoloading {loaded_count} driver(s)");
+    }
+    Ok(loaded_count)
 }

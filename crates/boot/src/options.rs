@@ -25,6 +25,8 @@ pub struct SproutOptions {
     pub autoconfigure: bool,
     /// Path to a configuration file to load.
     pub config: String,
+    /// `true` when `--config` was explicitly provided on the command line.
+    pub config_explicit: bool,
     /// Entry to boot without showing the boot menu.
     pub boot: Option<String>,
     /// Force display of the boot menu.
@@ -45,6 +47,7 @@ impl Default for SproutOptions {
         Self {
             autoconfigure: false,
             config: DEFAULT_CONFIG_PATH.to_string(),
+            config_explicit: false,
             boot: None,
             force_menu: false,
             menu_timeout: None,
@@ -121,6 +124,7 @@ impl SproutOptions {
                         ArgID::Config => {
                             // The configuration file to load.
                             result.config = value.into();
+                            result.config_explicit = true;
                         }
                         ArgID::Boot => {
                             // The entry to boot.
