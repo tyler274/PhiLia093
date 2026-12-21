@@ -172,7 +172,7 @@ dependencies = [
 [[package]]
 name = "moss-zfs"
 version = "0.1.0"
-source = "git+https://github.com/tyler274/moss-kernel.git?branch=master#077268728e12115fd0651158a2924672026ab7f8"
+source = "git+https://github.com/tyler274/Elysia.git?branch=master#801852d64af3006eab329e127d6e7f6aeb30e83f"
 
 [[package]]
 name = "philia093"
