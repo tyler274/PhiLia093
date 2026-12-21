@@ -14,6 +14,7 @@ philia093-eficore.path = "../eficore"
 philia093-bls.path = "../bls"
 philia093-parsing.path = "../parsing"
 philia093.path = "../philia093"
+philia093-menu-core.path = "../menu-core"
 jaarg.workspace = true
 serde_ignored.workspace = true
 toml.workspace = true

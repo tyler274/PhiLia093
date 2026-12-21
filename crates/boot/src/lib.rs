@@ -31,6 +31,7 @@ use philia093_bls::{ConsoleMode, LoaderConf, LoaderTimeout, compare_versions};
 use philia093_config::{
     DEFAULT_MENU_TIMEOUT_SECONDS, RootConfiguration,
     actions::{ActionDeclaration, chainload::ChainloadConfiguration},
+    eac::EacProfileMode,
     entries::EntryDeclaration,
     generators::{GeneratorDeclaration, bls::BlsConfiguration},
 };
@@ -89,6 +90,10 @@ fn advisory<T: Default>(result: Result<T>) -> T {
 
 /// Applies a `loader.conf` `console-mode` preference when supported by the firmware console.
 fn apply_console_mode(mode: ConsoleMode) {
+    if eficore::handle::stdout_handle().is_none() {
+        warn!("ignoring loader.conf console-mode: ConOut is unavailable on this firmware");
+        return;
+    }
     let result = uefi::system::with_stdout(|output| match mode {
         ConsoleMode::Auto | ConsoleMode::Keep => Ok(()),
         ConsoleMode::Mode(index) => {
@@ -1049,18 +1054,82 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         };
 
         // Use the forced boot entry if possible, otherwise pick an entry using a boot menu.
-        let entry = match forced_entry {
-            Some(entry) => entry,
-            // Delegate to the menu to select an entry to boot.
-            None => menu::select(
+        let eac_locked = config.security.eac.mode == EacProfileMode::Enforce;
+        let attestation = philia093_menu_core::AttestationSummary {
+            secure_boot: match handoff.secure_boot {
+                philia093::SecureBootMode::Disabled => {
+                    philia093_menu_core::SecureBootPosture::Disabled
+                }
+                philia093::SecureBootMode::Setup => philia093_menu_core::SecureBootPosture::Setup,
+                philia093::SecureBootMode::Audit => philia093_menu_core::SecureBootPosture::Audit,
+                philia093::SecureBootMode::UserEnforcing => {
+                    philia093_menu_core::SecureBootPosture::UserEnforcing
+                }
+                philia093::SecureBootMode::DeployedEnforcing => {
+                    philia093_menu_core::SecureBootPosture::DeployedEnforcing
+                }
+            },
+            tpm2_pcr_banks: handoff.tpm2_pcr_banks,
+            iommu: if handoff.dma_locked {
+                philia093_menu_core::IommuPosture::Locked
+            } else if handoff.acpi_table_flags & philia093::ACPI_FLAG_IVRS_PRESENT != 0 {
+                philia093_menu_core::IommuPosture::IvrsTable
+            } else if handoff.acpi_table_flags & philia093::ACPI_FLAG_DMAR_PRESENT != 0 {
+                philia093_menu_core::IommuPosture::DmarTable
+            } else {
+                philia093_menu_core::IommuPosture::Absent
+            },
+            eac_locked,
+            conout_fallback: false,
+        };
+
+        let (entry, cmdline_override) = match forced_entry {
+            Some(entry) => (entry, None),
+            // Delegate to the menu to select an entry or execute a power hotkey.
+            None => match menu::select(
                 &timer,
                 menu_timeout,
                 menu_disabled,
                 menu_style,
                 graphical,
+                &config.menu.theme,
+                attestation,
                 &entries,
             )
-            .context("unable to select entry via boot menu")?,
+            .context("unable to select entry via boot menu")?
+            {
+                menu::MenuDispatch::Boot {
+                    entry,
+                    cmdline_override,
+                } => (entry, cmdline_override),
+                menu::MenuDispatch::Power(philia093_menu_core::PowerAction::FirmwareSetup) => {
+                    info!("rebooting into UEFI firmware setup UI");
+                    const EFI_OS_INDICATIONS_BOOT_TO_FW_UI: u64 = 0x1;
+                    let _ = uefi::runtime::set_variable(
+                        uefi::cstr16!("OsIndications"),
+                        &uefi::runtime::VariableVendor::GLOBAL_VARIABLE,
+                        uefi::runtime::VariableAttributes::NON_VOLATILE
+                            | uefi::runtime::VariableAttributes::BOOTSERVICE_ACCESS
+                            | uefi::runtime::VariableAttributes::RUNTIME_ACCESS,
+                        &EFI_OS_INDICATIONS_BOOT_TO_FW_UI.to_le_bytes(),
+                    );
+                    uefi::runtime::reset(ResetType::COLD, Status::SUCCESS, None);
+                    #[allow(unreachable_code)]
+                    return Ok(());
+                }
+                menu::MenuDispatch::Power(philia093_menu_core::PowerAction::Reboot) => {
+                    info!("rebooting system from boot menu");
+                    uefi::runtime::reset(ResetType::COLD, Status::SUCCESS, None);
+                    #[allow(unreachable_code)]
+                    return Ok(());
+                }
+                menu::MenuDispatch::Power(philia093_menu_core::PowerAction::PowerOff) => {
+                    info!("powering off system from boot menu");
+                    uefi::runtime::reset(ResetType::SHUTDOWN, Status::SUCCESS, None);
+                    #[allow(unreachable_code)]
+                    return Ok(());
+                }
+            },
         };
 
         // Tell the bootloader interface what the selected entry is.
@@ -1108,6 +1177,14 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         // The tries that were left before this boot used one up, if it did.
         let mut consumed_tries_left = None;
         let mut entry_context = entry.context();
+        if let Some(edited) = cmdline_override
+            && !eac_locked
+        {
+            let mut forked = entry_context.fork();
+            forked.set("options", edited.clone());
+            forked.set("cmdline", edited);
+            entry_context = forked.freeze();
+        }
         if let Some(target) = entry.boot_counter()
             && target.counting
         {

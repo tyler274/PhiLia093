@@ -197,6 +197,7 @@ dependencies = [
  "philia093-build",
  "philia093-config",
  "philia093-eficore",
+ "philia093-menu-core",
  "philia093-parsing",
  "serde_ignored",
  "toml",
@@ -249,6 +250,10 @@ dependencies = [
  "uefi",
  "uefi-raw",
 ]
+
+[[package]]
+name = "philia093-menu-core"
+version = "0.0.31"
 
 [[package]]
 name = "philia093-parsing"

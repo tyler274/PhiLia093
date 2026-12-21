@@ -1,7 +1,8 @@
 use crate::entries::BootableEntry;
 use crate::menu::basic::BasicMenu;
-use crate::menu::graphical::GraphicalMenu;
+use crate::menu::graphical::{GraphicalMenu, GraphicalMenuOutcome};
 use crate::menu::simple::SimpleMenu;
+use alloc::string::String;
 use anyhow::{Context, Result};
 use core::time::Duration;
 use eficore::bootloader_interface::BootloaderInterface;
@@ -9,7 +10,12 @@ use eficore::events::OwnedTimerEvent;
 pub use eficore::events::wait_for_events;
 use eficore::platform::timer::PlatformTimer;
 use log::warn;
-use philia093_config::{GraphicalMenuConfiguration, MenuStyle};
+use philia093_config::{GraphicalMenuConfiguration, MenuStyle, menu_theme::MenuThemeConfiguration};
+use philia093_menu_core::{
+    AttestationSummary, ConsoleAvailability, MenuBackendKind, PowerAction, RequestedMenuStyle,
+    choose_menu_backend,
+};
+use uefi::proto::console::gop::GraphicsOutput;
 use uefi::proto::console::text::{Input, Key};
 
 /// basic: A menu that prints the entries and selects them by number.
@@ -18,10 +24,12 @@ pub mod basic;
 /// font: The bitmap font that the graphical menu draws text with.
 mod font;
 
-/// graphical: A menu drawn on the graphics output that is used with the keyboard, or the mouse if enabled.
+/// graphical: A crystalline Elysia menu drawn on the graphics output with search, badges,
+/// multi-profile UKI sub-menus, live cmdline editor (read-only under `elysian-eac`),
+/// attestation footer, and keyboard/mouse input.
 pub mod graphical;
 
-/// logo: The Love Elf mark that the graphical menu draws beside the Sprout name.
+/// logo: The Love Elf mark that the graphical menu draws beside the PhiLia093 name.
 mod logo;
 
 /// simple: A full-screen menu that selects entries with the arrow keys.
@@ -29,6 +37,20 @@ pub mod simple;
 
 /// How long a hidden menu waits for a key press before the default entry is booted.
 const HIDDEN_MENU_KEY_WAIT: Duration = Duration::from_millis(100);
+
+/// Result of displaying the boot menu.
+pub enum MenuDispatch<'a> {
+    /// Boot the selected entry, optionally with an overridden kernel command line
+    /// (always `None` when `elysian-eac` enforces read-only mode).
+    Boot {
+        /// Selected bootable entry.
+        entry: &'a BootableEntry,
+        /// Optional edited command line.
+        cmdline_override: Option<String>,
+    },
+    /// Execute a firmware setup, reboot, or poweroff hotkey request.
+    Power(PowerAction),
+}
 
 /// A boot menu that can be shown to select an entry to boot.
 pub trait BootMenu {
@@ -96,17 +118,32 @@ pub fn read_key(input: &mut Input, timeout: Option<Duration>) -> Result<Option<K
     result
 }
 
-/// Shows a boot menu of the specified `style` to select a bootable entry to boot.
-/// See [BootMenu::select] for how `timeout` is handled. A zero `timeout` hides the menu, but
-/// the menu is still shown if a key is pressed right away, unless `menu_disabled` is set.
+/// Probes live `ConOut` and GOP availability to guard against INSYDE H2O firmware
+/// where `SimpleTextOutputProtocol` is missing while GOP is active (upstream `#96`).
+fn probe_console_availability() -> ConsoleAvailability {
+    let stdout_ok = eficore::logger::has_output() && eficore::handle::stdout_handle().is_some();
+    let gop_ok = uefi::boot::find_handles::<GraphicsOutput>()
+        .map(|handles| !handles.is_empty())
+        .unwrap_or(false);
+    ConsoleAvailability { stdout_ok, gop_ok }
+}
+
+/// Shows a boot menu of the specified `style` to select a bootable entry or power action.
+///
+/// When `ConOut` is unavailable on firmware such as INSYDE H2O (upstream `#96`) and a GOP
+/// framebuffer is present, this automatically promotes `simple` and `basic` styles to the
+/// graphical GOP menu instead of silently printing nothing.
+#[allow(clippy::too_many_arguments)]
 pub fn select<'live>(
     timer: &'live PlatformTimer,
     timeout: Option<Duration>,
     menu_disabled: bool,
     style: MenuStyle,
     graphical: &GraphicalMenuConfiguration,
+    theme: &MenuThemeConfiguration,
+    attestation: AttestationSummary,
     entries: &'live [BootableEntry],
-) -> Result<&'live BootableEntry> {
+) -> Result<MenuDispatch<'live>> {
     // A hidden menu gives the user a moment to ask for the menu with a key press.
     let timeout = if timeout.is_some_and(|timeout| timeout.is_zero()) && !menu_disabled {
         match uefi::system::with_stdin(|input| read_key(input, Some(HIDDEN_MENU_KEY_WAIT))) {
@@ -130,29 +167,68 @@ pub fn select<'live>(
         );
     }
 
-    // Pick the menu that implements the requested style.
-    match style {
-        MenuStyle::Basic => BasicMenu.select(timeout, entries),
+    let requested = match style {
+        MenuStyle::Basic => RequestedMenuStyle::Basic,
+        MenuStyle::Simple => RequestedMenuStyle::Simple,
+        MenuStyle::Graphical => RequestedMenuStyle::Graphical,
+    };
+    let avail = probe_console_availability();
+    let plan = choose_menu_backend(requested, avail);
+    if let Some(warning) = plan.warning {
+        warn!("{}", warning);
+    }
+    let mut attestation = attestation;
+    attestation.conout_fallback = plan.conout_fallback;
 
-        // The graphical menu needs a graphics output, which not every machine has.
-        // If it fails, the simple menu is used instead, which falls back to the basic menu.
-        MenuStyle::Graphical => GraphicalMenu {
-            enable_mouse: graphical.enable_mouse,
-            enable_logo: graphical.enable_logo,
-            enable_animation: graphical.enable_animation,
-        }
-        .select(timeout, entries)
-        .or_else(|error| {
-            warn!(
-                "unable to show the graphical boot menu, using the simple menu: {:#}",
-                error
-            );
-            select_simple(timeout, entries)
+    match plan.backend {
+        MenuBackendKind::Basic => Ok(MenuDispatch::Boot {
+            entry: BasicMenu.select(timeout, entries)?,
+            cmdline_override: None,
         }),
-
-        // The simple menu needs a console that can move the cursor and set colors, which
-        // not every console supports. If it fails, the basic menu is used instead.
-        MenuStyle::Simple => select_simple(timeout, entries),
+        MenuBackendKind::Simple => Ok(MenuDispatch::Boot {
+            entry: select_simple(timeout, entries)?,
+            cmdline_override: None,
+        }),
+        MenuBackendKind::Graphical => {
+            let menu = GraphicalMenu {
+                enable_mouse: graphical.enable_mouse,
+                enable_logo: graphical.enable_logo && theme.show_logo,
+                enable_animation: graphical.enable_animation && theme.animate_logo,
+                theme: theme.clone(),
+                attestation,
+            };
+            match menu.select_dispatch(timeout, entries) {
+                Ok(GraphicalMenuOutcome::Boot {
+                    entry,
+                    cmdline_override,
+                }) => Ok(MenuDispatch::Boot {
+                    entry,
+                    cmdline_override,
+                }),
+                Ok(GraphicalMenuOutcome::Power(action)) => Ok(MenuDispatch::Power(action)),
+                Err(error) => {
+                    warn!(
+                        "unable to show the graphical boot menu, using the simple menu: {:#}",
+                        error
+                    );
+                    Ok(MenuDispatch::Boot {
+                        entry: select_simple(timeout, entries)?,
+                        cmdline_override: None,
+                    })
+                }
+            }
+        }
+        MenuBackendKind::HeadlessDefault => {
+            let default = entries
+                .iter()
+                .find(|entry| entry.is_default())
+                .or_else(|| entries.first())
+                .context("no default entry available")?;
+            Ok(MenuDispatch::Boot {
+                entry: default,
+                cmdline_override: None,
+            })
+        }
     }
 }
 

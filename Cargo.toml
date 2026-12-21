@@ -6,6 +6,7 @@ members = [
   "crates/eficore",
   "crates/eficore-abi",
   "crates/bls",
+  "crates/menu-core",
   "crates/parsing",
   "crates/philia093",
   "crates/zfs",
