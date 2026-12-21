@@ -76,6 +76,29 @@ pub mod phases;
 /// The delay to wait for when an error occurs in Sprout.
 const DELAY_ON_ERROR: Duration = Duration::from_secs(10);
 
+/// Returns `true` when the bootloader was launched from a standard removable-media fallback
+/// path (`\EFI\BOOT\BOOT*.EFI`) or from a `BlockIO` device marked as removable media.
+fn is_removable_or_fallback_boot(loaded_image_path: &uefi::proto::device_path::DevicePath) -> bool {
+    if let Ok(subpath) = eficore::path::device_path_subpath(loaded_image_path)
+        && philia093::boot_discovery::is_removable_fallback_image_path(&subpath)
+    {
+        return true;
+    }
+    let Ok(root) = eficore::path::device_path_root(loaded_image_path) else {
+        return false;
+    };
+    let Ok(root_path) = eficore::path::text_to_device_path(&root) else {
+        return false;
+    };
+    let Ok(handle) = uefi::boot::locate_device_path::<uefi::proto::media::block::BlockIO>(
+        &mut &*root_path.to_boxed(),
+    ) else {
+        return false;
+    };
+    uefi::boot::open_protocol_exclusive::<uefi::proto::media::block::BlockIO>(handle)
+        .is_ok_and(|blk| blk.media().is_removable_media())
+}
+
 /// Unwraps the `result` of a bootloader interface operation, logging the error if one occurs.
 /// The bootloader interface only exchanges information with the operating system, so a
 /// firmware variable that can't be read or written should not prevent booting.
@@ -518,18 +541,7 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         return Ok(());
     };
 
-    // If --autoconfigure is specified, we use a stub configuration.
-    let mut config = if options.autoconfigure {
-        info!("autoconfiguration enabled, configuration file will be ignored");
-        RootConfiguration::default()
-    } else {
-        // Load the configuration of sprout.
-        // At this point, the configuration has been validated and the specified
-        // version is checked to ensure compatibility.
-        config::loader::load(&options)?
-    };
-
-    // Grab the sprout.efi loaded image path.
+    // Grab the loaded image path early so removable/LiveUSB fallback detection can inspect it.
     // This is done in a block to ensure the release of the LoadedImageDevicePath protocol.
     let loaded_image_path = {
         let current_image_device_path_protocol = uefi::boot::open_protocol_exclusive::<
@@ -537,6 +549,28 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         >(uefi::boot::image_handle())
         .context("unable to get loaded image device path")?;
         current_image_device_path_protocol.deref().to_boxed()
+    };
+
+    // If --autoconfigure is specified, we use a stub configuration.
+    let mut config = if options.autoconfigure {
+        info!("autoconfiguration enabled, configuration file will be ignored");
+        RootConfiguration::default()
+    } else if let Some(loaded) = config::loader::load_if_present(&options)? {
+        // Load the configuration of PhiLia093.
+        // At this point, the configuration has been validated and the specified
+        // version is checked to ensure compatibility.
+        loaded
+    } else if !options.config_explicit && is_removable_or_fallback_boot(&loaded_image_path) {
+        let subpath = eficore::path::device_path_subpath(&loaded_image_path).unwrap_or_default();
+        warn!(
+            "no configuration file found on removable/fallback boot media ({subpath}); \
+             enabling autoconfigure fallback"
+        );
+        let mut fallback = RootConfiguration::default();
+        fallback.options.autoconfigure = true;
+        fallback
+    } else {
+        bail!("unable to read philia093 config file: {}", options.config);
     };
 
     // Grab the partition GUID of the ESP that sprout was loaded from.
@@ -598,9 +632,12 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
     // Load the optional signed driver blocklist before loading any configured EFI drivers.
     configure_driver_blocklist(&config, context.root().loaded_image_path()?, &mut handoff)?;
 
-    // Load all configured drivers.
+    // Load all configured drivers, then autoload any signed drivers under \EFI\philia093\drivers.
     handoff.stage = philia093::BootStage::DriverLoad;
     drivers::load(context.clone(), &config.drivers).context("unable to load drivers")?;
+    if let Err(err) = drivers::load_autoload(context.clone(), &config.drivers) {
+        warn!("unable to complete UEFI driver autoload scan: {err:#}");
+    }
 
     // Resolve the optional read-only OpenZFS boot-pool source after drivers are loaded.
     configure_zfs_boot(&mut config, &mut handoff)?;
@@ -1158,6 +1195,8 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
             .to_bytes()
             .map_err(|err| anyhow::anyhow!("philia093 handoff contract invalid: {:?}", err))?;
         let installed_handoff = eficore::philia::InstalledPhiliaHandoff::install(&handoff_bytes)?;
+        let installed_rng_seed =
+            eficore::platform::rng::InstalledRandomSeed::install_from_firmware();
         info!(
             "philia093 handoff: version={} stage={} boot_pool={:?} secure_boot={:?} \
              dma={:?}(locked={}) drtm={:?}(active={}, slb=0x{:x}+{}) \
@@ -1188,6 +1227,7 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
             actions::execute(entry_context.clone(), &action)
                 .context(format!("unable to execute action '{}'", action))?;
         }
+        drop(installed_rng_seed);
         drop(installed_handoff);
 
         // Once the image returns, which is not usual, systemd-boot shows the menu again and waits,

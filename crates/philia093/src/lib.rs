@@ -10,6 +10,11 @@
 use core::cmp::Ordering;
 use core::fmt;
 
+/// Pure policy helpers for UEFI driver autoloading and removable/LiveUSB fallback boot.
+pub mod boot_discovery;
+/// Pure helpers for the Linux `EFI_RANDOM_SEED_TABLE_GUID` handoff table.
+pub mod rng;
+
 /// Canonical bootloader display name.
 pub const PHILIA_BOOT_NAME: &str = "PhiLia093";
 

@@ -12,8 +12,26 @@ use serde_ignored::Path;
 use toml::Value;
 use uefi::proto::device_path::LoadedImageDevicePath;
 
+/// Returns `true` when `err` represents a missing file (`Status::NOT_FOUND`) rather than a
+/// corrupt filesystem or fatal I/O failure.
+fn is_not_found_error(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<uefi::fs::Error>()
+            .is_some_and(|fs_err| {
+                matches!(
+                    fs_err,
+                    uefi::fs::Error::Io(io) if io.uefi_error.status() == uefi_raw::Status::NOT_FOUND
+                )
+            })
+    })
+}
+
 /// Loads the raw configuration from the sprout config file as data.
-fn load_raw_config(options: &SproutOptions) -> Result<Vec<u8>> {
+///
+/// Returns `Ok(None)` only when the requested configuration file (and any legacy fallback paths
+/// tried for the default path) are genuinely absent (`Status::NOT_FOUND`).
+fn load_raw_config_if_present(options: &SproutOptions) -> Result<Option<Vec<u8>>> {
     // Open the LoadedImageDevicePath protocol to get the path to the current image.
     let current_image_device_path_protocol =
         uefi::boot::open_protocol_exclusive::<LoadedImageDevicePath>(uefi::boot::image_handle())
@@ -27,23 +45,34 @@ fn load_raw_config(options: &SproutOptions) -> Result<Vec<u8>> {
     // to legacy locations so existing Sprout ESPs continue to boot unchanged.
     let content = match eficore::path::read_file_contents(Some(&path), &options.config) {
         Ok(data) => data,
-        Err(primary_err) if options.config == DEFAULT_CONFIG_PATH => {
+        Err(primary_err) if !options.config_explicit && options.config == DEFAULT_CONFIG_PATH => {
+            if !is_not_found_error(&primary_err) {
+                return Err(primary_err).context("unable to read philia093 config file");
+            }
             let mut found = None;
             for fallback in FALLBACK_CONFIG_PATHS {
-                if let Ok(data) = eficore::path::read_file_contents(Some(&path), fallback) {
-                    warn!(
-                        "config {} not found; loaded legacy fallback {fallback}",
-                        options.config
-                    );
-                    found = Some(data);
-                    break;
+                match eficore::path::read_file_contents(Some(&path), fallback) {
+                    Ok(data) => {
+                        warn!(
+                            "config {} not found; loaded legacy fallback {fallback}",
+                            options.config
+                        );
+                        found = Some(data);
+                        break;
+                    }
+                    Err(err) if is_not_found_error(&err) => continue,
+                    Err(err) => {
+                        return Err(err)
+                            .with_context(|| format!("unable to read fallback config {fallback}"));
+                    }
                 }
             }
             match found {
                 Some(data) => data,
-                None => return Err(primary_err).context("unable to read philia093 config file"),
+                None => return Ok(None),
             }
         }
+        Err(err) if is_not_found_error(&err) => return Ok(None),
         Err(err) => return Err(err).context("unable to read philia093 config file"),
     };
 
@@ -56,7 +85,7 @@ fn load_raw_config(options: &SproutOptions) -> Result<Vec<u8>> {
     .context("unable to measure the philia093 configuration file into the TPM")?;
 
     // Return the contents of the sprout config file.
-    Ok(content)
+    Ok(Some(content))
 }
 
 /// Format the configuration key `path` with dots, like "actions.linux.chainload.path".
@@ -112,12 +141,29 @@ fn warn_multiple_kinds(config: &RootConfiguration) {
     }
 }
 
-/// Loads the [RootConfiguration] for Sprout.
-pub fn load(options: &SproutOptions) -> Result<RootConfiguration> {
+/// Loads the [RootConfiguration] for PhiLia093 if present.
+///
+/// Returns `Ok(None)` only when the configuration file (and any default legacy fallbacks)
+/// are absent (`Status::NOT_FOUND`). Parse, version, TPM measurement, and I/O errors remain fatal.
+pub fn load_if_present(options: &SproutOptions) -> Result<Option<RootConfiguration>> {
     // Load the raw configuration from the sprout config file.
-    let content = load_raw_config(options)?;
+    let Some(content) = load_raw_config_if_present(options)? else {
+        return Ok(None);
+    };
+    parse_config(&content).map(Some)
+}
+
+/// Loads the [RootConfiguration] for Sprout, failing if no configuration file exists.
+pub fn load(options: &SproutOptions) -> Result<RootConfiguration> {
+    match load_if_present(options)? {
+        Some(config) => Ok(config),
+        None => bail!("unable to read philia093 config file: {}", options.config),
+    }
+}
+
+fn parse_config(content: &[u8]) -> Result<RootConfiguration> {
     // Parse the raw configuration into a toml::Value which can represent any TOML file.
-    let value: Value = toml::from_slice(&content).context("unable to parse sprout config file")?;
+    let value: Value = toml::from_slice(content).context("unable to parse sprout config file")?;
 
     // Check the version of the configuration without parsing the full configuration.
     let version = value
