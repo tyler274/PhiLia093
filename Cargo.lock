@@ -69,6 +69,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "demiurge"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "philia093",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -173,6 +180,13 @@ dependencies = [
 name = "moss-zfs"
 version = "0.1.0"
 source = "git+https://github.com/tyler274/Elysia.git?branch=master#801852d64af3006eab329e127d6e7f6aeb30e83f"
+
+[[package]]
+name = "philia"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "philia093",
+]
 
 [[package]]
 name = "philia093"

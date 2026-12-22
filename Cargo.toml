@@ -9,6 +9,8 @@ members = [
   "crates/menu-core",
   "crates/parsing",
   "crates/philia093",
+  "crates/philia",
+  "crates/demiurge",
   "crates/zfs",
   "crates/test-payload",
 ]

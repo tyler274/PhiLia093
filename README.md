@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/logo-philia093.png" alt="PhiLia093 — Hi♪ Love Elf♥ emblem" width="240" />
+<img src="assets/logo-philia093.png" alt="PhiLia093 - Hi♪ Love Elf♥ emblem" width="240" />
 
 # PhiLia093
 
 > **Note:** PhiLia093 is a standalone repository originally derived from [Edera Sprout](https://github.com/edera-dev/sprout), preserving Edera's Apache-2.0 license and copyright notice (see [NOTICE](NOTICE) and [LICENSE](LICENSE)). Upstream changes are monitored via [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml).
 
-**Hi♪ Love Elf♥ — Programmable UEFI Secure Bootloader**
+**Hi♪ Love Elf♥ - Programmable UEFI Secure Bootloader**
 
 [![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-f4a6c6?style=for-the-badge&labelColor=3d2142)](https://github.com/tyler274/PhiLia093)
 [![Upstream](https://img.shields.io/badge/based%20on-Edera%20Sprout-f5d69b?style=for-the-badge&labelColor=3d2142)](https://github.com/edera-dev/sprout)
