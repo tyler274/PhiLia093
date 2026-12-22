@@ -57,7 +57,7 @@ $ cp /usr/share/efi/aarch64/fallback.efi /boot/efi/EFI/sprout/fallback.efi
 
 ## Step 3: Install Unsigned Sprout
 
-Download the latest sprout.efi release from the [GitHub releases page](https://github.com/edera-dev/sprout/releases).
+Download the latest sprout.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
 For x86_64 systems, download the `sprout-x86_64.efi` file, and for ARM64 systems, download the `sprout-aarch64.efi`
 file.
 Copy the downloaded file to `/boot/efi/EFI/sprout/sprout.unsigned.efi` on your EFI System Partition.

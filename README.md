@@ -12,7 +12,7 @@
 [![Upstream](https://img.shields.io/badge/based%20on-Edera%20Sprout-f5d69b?style=for-the-badge&labelColor=3d2142)](https://github.com/edera-dev/sprout)
 [![License](https://img.shields.io/badge/license-Apache%202.0-ffd9e8?style=for-the-badge&labelColor=3d2142)](LICENSE)
 
-<sub>**Elysian Systems Stack:** [Elysian-Realm](https://github.com/tyler274/elysian-realm) (Hi♪ Love Elf♥) · **PhiLia093** (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/moss-kernel) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
+<sub>**Elysian Systems Stack:** [Elysian-Realm](https://github.com/tyler274/elysian-realm) (Hi♪ Love Elf♥) · **PhiLia093** (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/Elysia) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
 
 </div>
 
@@ -23,7 +23,7 @@
 
 PhiLia093 is a programmable UEFI Secure Bootloader written in Rust (supporting Boot-on-ZFS).
 
-Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Legacy repo `tyler274/sprout` is archived read-only; `Elysia` transitions from `moss-kernel` under `DAB-669`.)*
+Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Legacy repos `tyler274/sprout` and `tyler274/moss-kernel` are archived read-only; active repositories are `tyler274/PhiLia093` and `tyler274/Elysia`.)*
 
 The name "Sprout" is derived from our company name "Edera" which means "ivy."
 Given that Sprout is the first thing intended to start on an Edera system, the name was apt.

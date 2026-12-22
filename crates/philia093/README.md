@@ -1,12 +1,12 @@
 # PhiLia093
 
 `philia093` is the bootloader identity and boot-contract crate for **PhiLia093**,
-the evolution of the [Sprout](https://github.com/tyler274/sprout) UEFI bootloader.
+the evolution of the [Sprout](https://github.com/tyler274/PhiLia093) UEFI bootloader.
 
 This crate is `#![no_std]`, zero-dependency, and `#![forbid(unsafe_code)]`. It
 defines the shared version, boot-stage, security-posture, core-isolation policy,
 boot-pool kind, and kernel handoff contract types that downstream tools and the
-[Elysia](https://github.com/tyler274/moss-kernel) kernel can depend on without
+[Elysia](https://github.com/tyler274/Elysia) kernel can depend on without
 pulling in UEFI firmware bindings.
 
 ## Wire ABI
