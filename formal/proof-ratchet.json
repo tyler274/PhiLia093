@@ -1,8 +1,8 @@
 {
   "schema": "philia093-proof-ratchet/v1",
-  "verus_proof_fns": 28,
-  "kani_harnesses": 47,
+  "verus_proof_fns": 64,
+  "kani_harnesses": 73,
   "loom_tests": 0,
   "lean_theorems": 37,
-  "host_tests": 324
+  "host_tests": 355
 }
