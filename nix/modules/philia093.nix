@@ -104,7 +104,7 @@ let
     if cfg.efiBinaryPath != null then
       toString cfg.efiBinaryPath
     else
-      "${cfg.package}/share/sprout/sprout-${manifestArch}.efi";
+      "${cfg.package}/share/philia093/philia093-${manifestArch}.efi";
 
   installScript = pkgs.writers.writePython3 "install-sprout-bootloader" {
     flakeIgnore = [ "E501" ];
@@ -334,7 +334,7 @@ in
       type = lib.types.nullOr lib.types.package;
       default = null;
       description = ''
-        Package providing `share/sprout/sprout-<arch>.efi`. Ignored when
+        Package providing `share/philia093/philia093-<arch>.efi`. Ignored when
         `boot.philia093.efiBinaryPath` is explicitly set.
       '';
     };
