@@ -161,10 +161,8 @@ pub enum ProfileKind {
     Efi,
     /// Signed Linux Unified Kernel Image (assembled from kernel/initrd or pre-built).
     LinuxUki,
-    /// Signed Elysia kernel EFI/UKI entry (preferred name).
+    /// Signed Elysia kernel EFI/UKI entry.
     Elysia,
-    /// Legacy alias for signed Elysia kernel EFI/UKI entry (`moss`).
-    Moss,
     /// Signed rescue or ZFS-rollback entry.
     Rescue,
     /// Signed Rust UEFI memory test and hardware diagnostics entry.
@@ -177,7 +175,7 @@ pub enum ProfileKind {
 pub struct ExtraProfileSpec {
     /// Stable profile identifier (used for action/entry names and ESP filename).
     pub id: String,
-    /// Semantic profile kind (`efi`, `linux-uki`, `elysia`, `rescue`, `memtest`; legacy alias `moss`).
+    /// Semantic profile kind (`efi`, `linux-uki`, `elysia`, `rescue`, `memtest`).
     #[serde(default)]
     pub kind: ProfileKind,
     /// Menu display title.
@@ -352,10 +350,10 @@ mod tests {
             ],
             "extra_profiles": [
                 {
-                    "id": "moss",
-                    "kind": "moss",
-                    "title": "Moss Kernel (x86_64)",
-                    "efi_binary": "/nix/store/abc-moss.efi",
+                    "id": "elysia",
+                    "kind": "elysia",
+                    "title": "Elysia Kernel (x86_64)",
+                    "efi_binary": "/nix/store/abc-elysia.efi",
                     "options": ["console=ttyS0"]
                 },
                 {
@@ -386,17 +384,17 @@ mod tests {
             "nixos-generation-42+3.efi"
         );
         assert_eq!(manifest.extra_profiles.len(), 2);
-        assert_eq!(manifest.extra_profiles[0].kind, ProfileKind::Moss);
+        assert_eq!(manifest.extra_profiles[0].kind, ProfileKind::Elysia);
         assert_eq!(
             manifest.extra_profiles[0].esp_efi_filename(),
-            "sprout-profile-moss.efi"
+            "sprout-profile-elysia.efi"
         );
         assert_eq!(manifest.extra_profiles[1].kind, ProfileKind::Rescue);
         assert!(manifest.extra_profiles[1].embeds_initrd_in_uki());
     }
 
     #[test]
-    fn elysia_profile_kind_parses_alongside_legacy_moss() {
+    fn elysia_profile_kind_parses_cleanly() {
         let json = r#"{
             "id": "elysia",
             "kind": "elysia",

@@ -567,12 +567,11 @@ in
                 "efi"
                 "linux-uki"
                 "elysia"
-                "moss"
                 "rescue"
                 "memtest"
               ];
               default = "efi";
-              description = "Profile kind (`efi`, `linux-uki`, `elysia`, `rescue`, `memtest`; legacy alias `moss` retained for backward compatibility).";
+              description = "Profile kind (`efi`, `linux-uki`, `elysia`, `rescue`, `memtest`).";
             };
             title = lib.mkOption {
               type = lib.types.str;

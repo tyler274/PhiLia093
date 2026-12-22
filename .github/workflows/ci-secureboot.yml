@@ -124,7 +124,7 @@ jobs:
         ./hack/dev/secureboot/test-nixos-tool.sh debug
         ./hack/dev/secureboot/test-beyond-lanzaboote.sh debug
         ./hack/dev/secureboot/test-redteam.sh debug
-        ./hack/dev/secureboot/test-moss-uki.sh debug
+        ./hack/dev/secureboot/test-elysia-uki.sh debug
         ./hack/dev/run/zfs-smoke.sh debug
         ./hack/dev/run/core-isolation-smoke.sh debug
 

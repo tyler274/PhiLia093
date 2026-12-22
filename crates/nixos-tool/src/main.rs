@@ -572,10 +572,10 @@ mod tests {
             drivers: vec![],
             generations: vec![make_gen(1, false, Some(0)), make_gen(2, true, None)],
             extra_profiles: vec![ExtraProfileSpec {
-                id: "moss".into(),
-                kind: ProfileKind::Moss,
-                title: "Moss Kernel".into(),
-                sort_key: Some("moss".into()),
+                id: "elysia".into(),
+                kind: ProfileKind::Elysia,
+                title: "Elysia Kernel".into(),
+                sort_key: Some("elysia".into()),
                 efi_binary: Some(sample_efi.clone()),
                 kernel: None,
                 options: vec!["console=ttyS0".into()],
@@ -614,7 +614,7 @@ mod tests {
         assert!(esp_dir.join("EFI/Linux/nixos-generation-2+3.efi").is_file());
         assert!(
             esp_dir
-                .join("EFI/sprout/profiles/sprout-profile-moss.efi")
+                .join("EFI/sprout/profiles/sprout-profile-elysia.efi")
                 .is_file()
         );
         assert!(foreign.is_file());
@@ -669,7 +669,7 @@ mod tests {
         miri,
         ignore = "invokes external openssl/sbsign/sbverify subprocesses unsupported by Miri"
     )]
-    fn multi_kernel_linux_moss_rescue_install_default_and_profile_gc_e2e() {
+    fn multi_kernel_linux_elysia_rescue_install_default_and_profile_gc_e2e() {
         if !cmd_exists("sbsign") || !cmd_exists("sbverify") || !cmd_exists("openssl") {
             return;
         }
@@ -753,11 +753,11 @@ mod tests {
             install_as_bls_uki: true,
             boot_tries: Some(3),
         };
-        let moss = ExtraProfileSpec {
-            id: "moss".into(),
-            kind: ProfileKind::Moss,
-            title: "Moss Kernel (x86_64)".into(),
-            sort_key: Some("02-moss".into()),
+        let elysia = ExtraProfileSpec {
+            id: "elysia".into(),
+            kind: ProfileKind::Elysia,
+            title: "Elysia Kernel (x86_64)".into(),
+            sort_key: Some("02-elysia".into()),
             efi_binary: Some(sample_efi.clone()),
             kernel: None,
             options: vec!["console=ttyS0".into()],
@@ -805,12 +805,12 @@ mod tests {
             editor: None,
             menu_style: Some("graphical".into()),
             bls_strict_mode: false,
-            default_entry: Some("profile-moss".into()),
+            default_entry: Some("profile-elysia".into()),
             boot_counting: BootCountingConfig::default(),
             tpm2: Tpm2Config::default(),
             drivers: vec![],
             generations: vec![gen10.clone()],
-            extra_profiles: vec![linux_bls.clone(), moss, rescue.clone()],
+            extra_profiles: vec![linux_bls.clone(), elysia, rescue.clone()],
             extra_sprout_settings: BTreeMap::new(),
         };
         fs::write(
@@ -838,7 +838,7 @@ mod tests {
         );
         assert!(
             esp_dir
-                .join("EFI/sprout/profiles/sprout-profile-moss.efi")
+                .join("EFI/sprout/profiles/sprout-profile-elysia.efi")
                 .is_file()
         );
         assert!(
@@ -857,14 +857,14 @@ mod tests {
                 .is_file()
         );
         let toml_v1 = fs::read_to_string(esp_dir.join("sprout.toml")).unwrap();
-        assert!(toml_v1.contains("default-entry = \"profile-moss\""));
-        assert!(toml_v1.contains("sort-key = \"02-moss\""));
+        assert!(toml_v1.contains("default-entry = \"profile-elysia\""));
+        assert!(toml_v1.contains("sort-key = \"02-elysia\""));
         assert!(toml_v1.contains("sort-key = \"zzz-rescue\""));
         assert!(!toml_v1.contains("[entries.profile-linux]"));
         run_verify(&esp_dir, &pki_dir).unwrap();
 
         // Simulate boot-counter decrement on the BLS-UKI `linux` profile (`+3` -> `+2-1`),
-        // remove `moss`, and switch default to `profile-rescue`.
+        // remove `elysia`, and switch default to `profile-rescue`.
         fs::rename(
             esp_dir.join("EFI/Linux/sprout-profile-linux+3.efi"),
             esp_dir.join("EFI/Linux/sprout-profile-linux+2-1.efi"),
@@ -884,7 +884,7 @@ mod tests {
         run_install(&install_args).unwrap();
         assert!(
             !esp_dir
-                .join("EFI/sprout/profiles/sprout-profile-moss.efi")
+                .join("EFI/sprout/profiles/sprout-profile-elysia.efi")
                 .exists()
         );
         assert!(

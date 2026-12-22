@@ -204,7 +204,7 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          dummyMossEfi = pkgs.writeText "dummy-moss.efi" "placeholder";
+          dummyElysiaEfi = pkgs.writeText "dummy-elysia.efi" "placeholder";
           dummyLinuxKernel = pkgs.writeText "dummy-bzImage" "placeholder";
           dummyDriverEfi = pkgs.writeText "dummy-driver.efi" "placeholder";
 
@@ -243,15 +243,8 @@
                       elysia = {
                         kind = "elysia";
                         title = "Elysia Kernel (x86_64)";
-                        efiBinary = dummyMossEfi;
+                        efiBinary = dummyElysiaEfi;
                         sortKey = "elysia";
-                        options = [ "console=ttyS0" ];
-                      };
-                      moss = {
-                        kind = "moss";
-                        title = "Elysia Kernel (legacy alias)";
-                        efiBinary = dummyMossEfi;
-                        sortKey = "moss";
                         options = [ "console=ttyS0" ];
                       };
                       linux-alt = {
@@ -302,7 +295,6 @@
             assert evaledSystem.config.boot.sprout.tpm2.stablePcr5 == true;
             assert evaledSystem.config.boot.sprout.rescueProfile.enable == true;
             assert evaledSystem.config.boot.sprout.extraProfiles.elysia.kind == "elysia";
-            assert evaledSystem.config.boot.sprout.extraProfiles.moss.kind == "moss";
             assert evaledSystem.config.boot.sprout.extraProfiles.linux-alt.kind == "linux-uki";
             pkgs.runCommand "sprout-nixos-module-eval-check" { } ''
               test -x "${evaledSystem.config.system.build.installBootLoader}"

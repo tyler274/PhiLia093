@@ -898,8 +898,8 @@ mod tests {
         // Active files (including boot-counted renames on disk).
         let active_gen = linux_dir.join("nixos-generation-42+2-1.efi");
         let active_linux_bls = linux_dir.join("sprout-profile-linux+1-2.efi");
-        // Removed profiles: moss static EFI, rescue static EFI+initrd+dtb, and retired linux-alt BLS UKI.
-        let stale_moss = profiles_dir.join("sprout-profile-moss.efi");
+        // Removed profiles: elysia static EFI, rescue static EFI+initrd+dtb, and retired linux-alt BLS UKI.
+        let stale_elysia = profiles_dir.join("sprout-profile-elysia.efi");
         let stale_rescue = profiles_dir.join("sprout-profile-rescue.efi");
         let stale_rescue_initrd = profiles_dir.join("sprout-profile-rescue.initrd");
         let stale_rescue_dtb = profiles_dir.join("sprout-profile-rescue.dtb");
@@ -911,7 +911,7 @@ mod tests {
         for p in [
             &active_gen,
             &active_linux_bls,
-            &stale_moss,
+            &stale_elysia,
             &stale_rescue,
             &stale_rescue_initrd,
             &stale_rescue_dtb,
@@ -926,7 +926,7 @@ mod tests {
             "EFI/Linux/nixos-generation-42+3.efi".to_string(),
             "EFI/Linux/sprout-profile-linux+3.efi".to_string(),
             "EFI/Linux/sprout-profile-linux-alt+3.efi".to_string(),
-            "EFI/sprout/profiles/sprout-profile-moss.efi".to_string(),
+            "EFI/sprout/profiles/sprout-profile-elysia.efi".to_string(),
             "EFI/sprout/profiles/sprout-profile-rescue.efi".to_string(),
             "EFI/sprout/profiles/sprout-profile-rescue.initrd".to_string(),
             "EFI/sprout/profiles/sprout-profile-rescue.dtb".to_string(),
@@ -947,7 +947,7 @@ mod tests {
             removed_set,
             [
                 stale_linux_alt.clone(),
-                stale_moss.clone(),
+                stale_elysia.clone(),
                 stale_rescue.clone(),
                 stale_rescue_initrd.clone(),
                 stale_rescue_dtb.clone(),
@@ -960,7 +960,7 @@ mod tests {
         assert!(active_linux_bls.exists());
         assert!(foreign_bls.exists());
         assert!(foreign_profile.exists());
-        assert!(!stale_moss.exists());
+        assert!(!stale_elysia.exists());
         assert!(!stale_rescue.exists());
         assert!(!stale_rescue_initrd.exists());
         assert!(!stale_rescue_dtb.exists());
@@ -974,13 +974,13 @@ mod tests {
         let prev: BTreeSet<String> = [
             "EFI/sprout/profiles/sprout-profile-linux.efi".to_string(),
             "EFI/sprout/profiles/sprout-profile-linux.initrd".to_string(),
-            "EFI/sprout/profiles/sprout-profile-moss.efi".to_string(),
+            "EFI/sprout/profiles/sprout-profile-elysia.efi".to_string(),
         ]
         .into_iter()
         .collect();
         let active: BTreeSet<String> = [
             "EFI/Linux/sprout-profile-linux+3.efi".to_string(),
-            "EFI/sprout/profiles/sprout-profile-moss.efi".to_string(),
+            "EFI/sprout/profiles/sprout-profile-elysia.efi".to_string(),
         ]
         .into_iter()
         .collect();
