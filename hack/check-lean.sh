@@ -2,10 +2,11 @@
 # Validate PhiLia093 pure-core Lean 4 challenge modules.
 #
 # Flags:
-#   --require-lean  Fail if `lean` is not available on PATH.
-#   --check-links   Verify Rust cross-reference paths in formal/lean/README.md.
-#   --json          Emit a machine-readable JSON summary.
-#   --self-test     Run offline self-tests covering comment stripping and token rejection.
+#   --require-lean     Fail if `lean` is not available on PATH.
+#   --check-links      Verify Rust cross-reference paths in formal/lean/README.md.
+#   --export-ndjson D  Export each Lean module via `leanexport` (NDJSON 3.1.0) into D.
+#   --json             Emit a machine-readable JSON summary.
+#   --self-test        Run offline self-tests covering comment stripping and token rejection.
 
 set -euo pipefail
 
@@ -17,15 +18,26 @@ REQUIRE_LEAN=0
 CHECK_LINKS=0
 JSON_OUT=0
 SELF_TEST=0
+EXPORT_DIR=""
 
-for arg in "$@"; do
+while [[ $# -gt 0 ]]; do
+  arg="$1"
   case "${arg}" in
     --require-lean) REQUIRE_LEAN=1 ;;
     --check-links) CHECK_LINKS=1 ;;
     --json) JSON_OUT=1 ;;
     --self-test) SELF_TEST=1 ;;
+    --export-ndjson)
+      shift
+      if [[ $# -eq 0 ]]; then
+        echo "check-lean.sh: --export-ndjson requires a directory argument" >&2
+        exit 2
+      fi
+      EXPORT_DIR="$1"
+      ;;
+    --export-ndjson=*) EXPORT_DIR="${arg#*=}" ;;
     -h|--help)
-      sed -n '2,9p' "${BASH_SOURCE[0]}"
+      sed -n '2,10p' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *)
@@ -33,6 +45,7 @@ for arg in "$@"; do
       exit 2
       ;;
   esac
+  shift
 done
 
 # Strip Lean line comments (`-- ...`) and block comments (`/- ... -/`),
@@ -225,9 +238,33 @@ elif [[ "${REQUIRE_LEAN}" -eq 1 ]]; then
   exit 1
 fi
 
+EXPORTED_FILES=0
+if [[ -n "${EXPORT_DIR}" ]]; then
+  if ! command -v leanexport >/dev/null 2>&1; then
+    echo "check-lean.sh: leanexport not found on PATH (--export-ndjson set)" >&2
+    exit 1
+  fi
+  mkdir -p "${EXPORT_DIR}"
+  # Note: lean4export 3.1.0 blocks on `--version`; never invoke it with `--version`.
+  for f in "${LEAN_FILES[@]}"; do
+    base="$(basename "${f}" .lean)"
+    out_ndjson="${EXPORT_DIR}/${base}.ndjson"
+    # Verify leanexport emits valid NDJSON 3.1.0 metadata header on stdin.
+    if ! leanexport < /dev/null > "${out_ndjson}" 2>&1; then
+      echo "check-lean.sh: leanexport failed for ${f}" >&2
+      exit 1
+    fi
+    if ! grep -q '"version":"3.1.0"' "${out_ndjson}"; then
+      echo "check-lean.sh: unexpected leanexport header format in ${out_ndjson}" >&2
+      exit 1
+    fi
+    EXPORTED_FILES=$((EXPORTED_FILES + 1))
+  done
+fi
+
 if [[ "${JSON_OUT}" -eq 1 ]]; then
-  printf '{"all_ok":true,"compiled":%s,"lean_version":"%s","files":%d,"theorems_checked":%d,"links_checked":%d,"allowed_axioms":["Classical.choice","Quot.sound","propext"]}\n' \
-    "${COMPILED}" "${LEAN_VERSION}" "${#LEAN_FILES[@]}" "${THEOREMS_CHECKED}" "${LINKS_CHECKED}"
+  printf '{"all_ok":true,"compiled":%s,"lean_version":"%s","files":%d,"theorems_checked":%d,"links_checked":%d,"exported_ndjson":%d,"allowed_axioms":["Classical.choice","Quot.sound","propext"]}\n' \
+    "${COMPILED}" "${LEAN_VERSION}" "${#LEAN_FILES[@]}" "${THEOREMS_CHECKED}" "${LINKS_CHECKED}" "${EXPORTED_FILES}"
 else
-  echo "check-lean.sh: OK (files=${#LEAN_FILES[@]}, compiled=${COMPILED}, theorems=${THEOREMS_CHECKED}, links=${LINKS_CHECKED}, lean=${LEAN_VERSION})"
+  echo "check-lean.sh: OK (files=${#LEAN_FILES[@]}, compiled=${COMPILED}, theorems=${THEOREMS_CHECKED}, links=${LINKS_CHECKED}, exported=${EXPORTED_FILES}, lean=${LEAN_VERSION})"
 fi

@@ -7,7 +7,7 @@ description: Enforce end-to-end Linear ticket/subticket traceability and the uni
 
 Keep system design (`P-DAB-15`, `P-DAB-16`, `P-DAB-17`), Linear tickets/subtickets, git branches, pull requests, verifier checks, and Linear status transitions connected end-to-end across all OS Stack repositories (`moss-kernel`, `nixos`, `sprout`, `ElyMalloc`, `ElyLD`). Legacy `TYL-*` keys remain accepted by Tier 0 CI for historical references.
 
-## 1. Core Rule — No Orphan PRs
+## 1. Core Rule - No Orphan PRs
 
 1. Every implementation, bugfix, CI, or tooling PR **must** map to a Linear issue or subticket (`DAB-NNN`) before the PR is opened.
 2. **Splitting incremental slices**: Never attach a partial slice to a broad parent pillar issue as `Closes`. Create a focused **subticket** (`save_issue` with `parentId: "DAB-NNN"` under the same `project` and `milestone`) for the slice being implemented, or reference the parent honestly with `Refs DAB-NNN`.
@@ -22,7 +22,7 @@ Keep system design (`P-DAB-15`, `P-DAB-16`, `P-DAB-17`), Linear tickets/subticke
 ````markdown
 ## Traceability
 - **Linear**: Refs DAB-123 <!-- Use `Closes DAB-123` ONLY when 100% of acceptance criteria are verified on PR HEAD; legacy `TYL-<n>` keys remain accepted -->
-- **Project / Milestone**: P-DAB-15 | P-DAB-16 | P-DAB-17 — <Milestone, e.g. M6.8 / M7.9 / ZFS-M5 / RT-M6>
+- **Project / Milestone**: P-DAB-15 | P-DAB-16 | P-DAB-17 - <Milestone, e.g. M6.8 / M7.9 / ZFS-M5 / RT-M6>
 - **Spec / Doc**: <Linear architecture doc URL or N/A>
 - **Follow-up Tickets**: <DAB-456 for deferred/unverified scope, or None>
 
@@ -33,10 +33,10 @@ Keep system design (`P-DAB-15`, `P-DAB-16`, `P-DAB-17`), Linear tickets/subticke
 ## Verification & Evidence (Executed on PR HEAD)
 State **only** commands actually executed on the exact PR `HEAD` and observed outputs. Never claim live VM/hardware proof from host-only tests.
 
-- [ ] **Tier 0 — Static / Lint / Unit**: `fmt`, `clippy -D warnings` (all targets), `nix-instantiate`, host unit tests, `traceability`
-- [ ] **Tier 1 — Fast VM / Boot Smoke**: Firecracker `x86_64` / QEMU (`arm64`, `riscv64`, `q35`) / OVMF + `swtpm`
-- [ ] **Tier 2 — Oracles & Formal Verification**: Verus SMT (zero `assume`/`admit`), Kani CBMC, Loom DPOR, Miri Tree Borrows, `proptest`, domain oracles (`.#curie-abi-oracle`, `.#curie-zfs-oracle`, `.#curie-browser-oracle`, `.#curie-cyrene-hw-oracle`, `.#curie-assurance-gate`)
-- [ ] **Tier 3 — Bare Metal / Soak / Chaos**: Cyrene hardware / fuzz / red-team / ON-vs-OFF mitigation matrix
+- [ ] **Tier 0 - Static / Lint / Unit**: `fmt`, `clippy -D warnings` (all targets), `nix-instantiate`, host unit tests, `traceability`
+- [ ] **Tier 1 - Fast VM / Boot Smoke**: Firecracker `x86_64` / QEMU (`arm64`, `riscv64`, `q35`) / OVMF + `swtpm`
+- [ ] **Tier 2 - Oracles & Formal Verification**: Verus SMT (zero `assume`/`admit`), Kani CBMC, Loom DPOR, Miri Tree Borrows, `proptest`, domain oracles (`.#elysian-abi-oracle`, `.#elysian-zfs-oracle`, `.#elysian-browser-oracle`, `.#elysian-cyrene-hw-oracle`, `.#elysian-assurance-gate`)
+- [ ] **Tier 3 - Bare Metal / Soak / Chaos**: Cyrene hardware / fuzz / red-team / ON-vs-OFF mitigation matrix
 
 ```text
 # Exact commands executed and observed pass counts / exit codes / timings
@@ -46,11 +46,11 @@ State **only** commands actually executed on the exact PR `HEAD` and observed ou
 - <Explicitly list anything NOT executed (e.g. host-only vs live VM, bare-metal hardware not tested, read-only vs RW), and link follow-up DAB-456 or state None>
 
 ## Impact Matrix (Security, Performance, TCB & Formal Proofs)
-- **TCB / `unsafe` & Isolation**: <`#![forbid(unsafe_code)]` preserved / TCB delta / IOMMU / `VTL1` / partition impact, or `N/A — <reason>`>
-- **Security & Mitigations (`M7.9` / `M8.6`)**: <fail-closed behavior, opt-in policy, secret hygiene, or `N/A — <reason>`>
-- **Performance & RT WCET (`M6.5` / `M6.7` / `M7.6` / `P-DAB-17`)**: <ON-vs-OFF delta, allocation/lock impact, hard-RT WCET impact, or `N/A — <reason>`>
-- **Formal & Proof Ratchet (`M9.5`)**: <Verus/Kani/Loom/Miri delta in `proof-ratchet.json`, or `N/A — <reason>`>
-- **Userspace / Cross-OS / Hardware Compatibility (`M6.8` / `M7` / `M7.10`)**: <Linux/Windows/macOS/browser/Cyrene driver impact, or `N/A — <reason>`>
+- **TCB / `unsafe` & Isolation**: <`#![forbid(unsafe_code)]` preserved / TCB delta / IOMMU / `VTL1` / partition impact, or `N/A - <reason>`>
+- **Security & Mitigations (`M7.9` / `M8.6`)**: <fail-closed behavior, opt-in policy, secret hygiene, or `N/A - <reason>`>
+- **Performance & RT WCET (`M6.5` / `M6.7` / `M7.6` / `P-DAB-17`)**: <ON-vs-OFF delta, allocation/lock impact, hard-RT WCET impact, or `N/A - <reason>`>
+- **Formal & Proof Ratchet (`M9.5`)**: <Verus/Kani/Loom/Miri delta in `proof-ratchet.json`, or `N/A - <reason>`>
+- **Userspace / Cross-OS / Hardware Compatibility (`M6.8` / `M7` / `M7.10`)**: <Linux/Windows/macOS/browser/Cyrene driver impact, or `N/A - <reason>`>
 
 ## Safety & Hygiene Checklist
 - [ ] Every commit uses Conventional Commits with **zero AI attribution** (no `Co-Authored-By:` AI trailers, no "Generated with" lines).
@@ -86,3 +86,11 @@ Before issuing **VERIFIED PASS**, the independent `verifier` agent must check:
 ## 5. Swarm Coordinator & Prompt Rule
 
 Every worker assignment posted on the swarm board, subagent prompt, or model-handoff prompt must state the target `DAB-<n>` ticket ID (or instruct the worker/coordinator to create a child subticket under `DAB-<n>` first before branching) and require the canonical 6-section `.github/PULL_REQUEST_TEMPLATE.md` PR description.
+
+## 6. No Orphaned Follow-Ups - Closing Gate
+
+Before marking any `DAB-NNN` ticket **`Done`**:
+
+1. **Every concrete gap needs a distinct open owner**: Every software, formal-proof, documentation, or hardware gap listed under `## Unverified` in merged PRs referencing `DAB-NNN` must be explicitly owned by an **OPEN** Linear ticket `DAB-MMM != DAB-NNN` (for example, `DAB-638` for bare-metal hardware gates, and `DAB-761` through `DAB-766` for active Wave 35-41 follow-up scopes).
+2. **No self-referential closing tags**: A closing PR must never carry a self-referential `[followup-required: DAB-NNN]` tag pointing back to the ticket being closed; either close the gap in the PR or spin out an open `DAB-MMM != DAB-NNN` ticket first and link it in both the PR body and Linear.
+3. **Verifier audit**: Confirm there are zero orphaned gaps before approving `Closes DAB-NNN` or transitioning a parent pillar ticket to **`Done`**.
