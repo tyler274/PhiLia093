@@ -485,31 +485,42 @@ pub fn probe_pcie() -> PcieSummary {
 
     let mut visited: Vec<usize> = Vec::new();
     for &handle in handles.iter() {
-        let mut iface: *mut c_void = core::ptr::null_mut();
+        let mut iface_slot = core::mem::MaybeUninit::<*mut c_void>::uninit();
         // SAFETY: `handle` was returned by `LocateHandleBuffer` for `PCI_IO_PROTOCOL_GUID`,
         // and we call `HandleProtocol` strictly read-only without changing ownership.
         let status = unsafe {
             (bt_ptr.as_ref().handle_protocol)(
                 handle.as_ptr(),
                 &PCI_IO_PROTOCOL_GUID,
-                &raw mut iface,
+                iface_slot.as_mut_ptr(),
             )
         };
-        if status != Status::SUCCESS || iface.is_null() {
+        if status != Status::SUCCESS {
             continue;
         }
-        if visited.contains(&(iface as usize)) {
+        // SAFETY: `HandleProtocol` returned `Status::SUCCESS`, initializing `iface_slot`.
+        let iface = unsafe { iface_slot.assume_init() };
+        let Some(pci_nn) = core::ptr::NonNull::new(iface.cast::<PciIoProtocol>()) else {
+            continue;
+        };
+        let pci = pci_nn.as_ptr();
+        if !pci.is_aligned() {
             continue;
         }
-        visited.push(iface as usize);
+        if visited.contains(&(pci as usize)) {
+            continue;
+        }
+        visited.push(pci as usize);
 
-        let pci = iface.cast::<PciIoProtocol>();
+        // SAFETY: `pci_nn` is non-null, properly aligned, and points to a live
+        // `EFI_PCI_IO_PROTOCOL` instance owned by firmware during Boot Services.
+        let pci_read = unsafe { pci_nn.as_ref().pci.read };
         let mut id_word: u32 = 0;
         let mut class_word: u32 = 0;
         // SAFETY: Reading standard PCI configuration header offsets 0x00 and 0x08 via
         // `EFI_PCI_IO_PROTOCOL.Pci.Read` is read-only and mutates no device state.
         let s1 = unsafe {
-            ((*pci).pci.read)(
+            pci_read(
                 pci,
                 PciIoProtocolWidth::UINT32,
                 0x00,
@@ -519,7 +530,7 @@ pub fn probe_pcie() -> PcieSummary {
         };
         // SAFETY: Same read-only PCI configuration header read for class/subclass/prog-if.
         let s2 = unsafe {
-            ((*pci).pci.read)(
+            pci_read(
                 pci,
                 PciIoProtocolWidth::UINT32,
                 0x08,
