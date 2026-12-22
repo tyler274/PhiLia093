@@ -1,0 +1,16 @@
+[package]
+name = "philia093-memtest-core"
+description = "Pure-safe no_std UEFI memory-map planner and RAM test engines for PhiLia093"
+license.workspace = true
+version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+readme = "README.md"
+keywords = ["uefi", "memtest", "diagnostics", "no-std", "kani"]
+categories = ["os", "no-std", "embedded"]
+
+[dependencies]
+
+[lints]
+workspace = true

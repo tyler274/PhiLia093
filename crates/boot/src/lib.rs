@@ -174,6 +174,59 @@ fn load_loader_conf(context: &SproutContext) -> Result<LoaderConf> {
     Ok(LoaderConf::parse(&content))
 }
 
+/// Canonical entry and action ID for the built-in Rust UEFI memory test & diagnostics entry.
+const MEMTEST_ENTRY_ID: &str = "philia093-memtest";
+
+/// Display title for the first-class hardware diagnostics & memory test menu entry.
+const MEMTEST_ENTRY_TITLE: &str = "Hardware Diagnostics & Memory Test (Rust MemTest)";
+
+/// Registers the first-class `philia093-memtest` boot menu entry when the companion binary is
+/// present on the ESP (`\EFI\philia093\philia093-memtest.efi` or
+/// `\EFI\sprout\philia093-memtest.efi`) and no static entry already claims `philia093-memtest`.
+fn register_memtest_entry(
+    config: &mut RootConfiguration,
+    loaded_image_path: &uefi::proto::device_path::DevicePath,
+) {
+    if config.entries.contains_key(MEMTEST_ENTRY_ID)
+        || config.actions.contains_key(MEMTEST_ENTRY_ID)
+    {
+        return;
+    }
+    let candidate_paths = [
+        "\\EFI\\philia093\\philia093-memtest.efi",
+        "\\EFI\\sprout\\philia093-memtest.efi",
+    ];
+    let Some(found) = candidate_paths.into_iter().find(|path| {
+        eficore::path::resolve_path(Some(loaded_image_path), path)
+            .is_ok_and(|resolved| resolved.exists())
+    }) else {
+        return;
+    };
+    info!("discovered Rust UEFI memory test binary at {}", found);
+    config.actions.insert(
+        MEMTEST_ENTRY_ID.to_string(),
+        ActionDeclaration {
+            chainload: Some(ChainloadConfiguration {
+                path: found.to_string(),
+                options: Vec::new(),
+                linux_initrd: None,
+                linux_initrd_chain: Vec::new(),
+                devicetree: None,
+            }),
+            ..Default::default()
+        },
+    );
+    config.entries.insert(
+        MEMTEST_ENTRY_ID.to_string(),
+        EntryDeclaration {
+            title: MEMTEST_ENTRY_TITLE.to_string(),
+            sort_key: Some("zzz-memtest".to_string()),
+            actions: vec![MEMTEST_ENTRY_ID.to_string()],
+            ..Default::default()
+        },
+    );
+}
+
 /// Inserts a BLS generator and matching chainload action targeting `bls_path` when auto-entries
 /// are enabled for `[zfs]` (either the resolved ZFS dataset/snapshot or its Stage-1 fallback).
 fn register_zfs_bls_generator(
@@ -657,6 +710,9 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         )
         .context("unable to autoconfigure")?;
     }
+
+    // Automatically surface Hardware Diagnostics & Memory Test (Rust MemTest) when present on ESP.
+    register_memtest_entry(&mut config, context.root().loaded_image_path()?);
 
     // Unload the context so that it can be modified.
     let Some(mut context) = context.unload() else {
@@ -1307,9 +1363,10 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
         drop(installed_rng_seed);
         drop(installed_handoff);
 
-        // Once the image returns, which is not usual, systemd-boot shows the menu again and waits,
-        // while outside of strict mode Sprout goes on to exit to the firmware.
-        if strict {
+        // Once the image returns, which is not usual (except diagnostics such as memtest),
+        // systemd-boot and memtest show the menu again and wait, while outside of strict mode
+        // Sprout goes on to exit to the firmware.
+        if strict || entry.name() == MEMTEST_ENTRY_ID || entry.name() == "profile-memtest" {
             info!("the boot entry returned, showing the menu again");
             force_boot_menu = true;
             wait_for_user = true;

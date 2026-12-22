@@ -23,6 +23,8 @@ pub enum BadgeKind {
     Recovery,
     /// Interactive UEFI shell entry (`SHELL`).
     Shell,
+    /// Hardware diagnostics and Rust memory test entry (`DIAG`).
+    Diag,
     /// Boot counter exhausted (`BAD`).
     BadCounter,
     /// Collapsed multi-profile UKI entry group (`+N PROF`).
@@ -97,6 +99,8 @@ pub fn classify_badges(input: BadgeInput<'_>) -> Vec<EntryBadge> {
     }
     if input.is_shell || contains("shell") {
         out.push(EntryBadge::new(BadgeKind::Shell, "SHELL"));
+    } else if contains("memtest") || contains("diagnostic") {
+        out.push(EntryBadge::new(BadgeKind::Diag, "DIAG"));
     } else if contains("recovery") || contains("rescue") || contains("debug") {
         out.push(EntryBadge::new(BadgeKind::Recovery, "REC"));
     } else if contains("elysia") || contains("moss") {

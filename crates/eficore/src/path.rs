@@ -29,6 +29,23 @@ pub struct ResolvedPath {
 }
 
 impl ResolvedPath {
+    /// Returns `true` when the resolved file exists on its filesystem without reading its contents.
+    pub fn exists(&self) -> bool {
+        let Ok(fs) =
+            uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(self.filesystem_handle)
+        else {
+            return false;
+        };
+        let mut fs = FileSystem::new(fs);
+        let Ok(path) = self
+            .sub_path
+            .to_string16(DisplayOnly(false), AllowShortcuts(false))
+        else {
+            return false;
+        };
+        fs.try_exists(Path::new(&path)).unwrap_or(false)
+    }
+
     /// Read the file specified by this path into a buffer and return it.
     pub fn read_file(&self) -> Result<Vec<u8>> {
         let fs = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(self.filesystem_handle)

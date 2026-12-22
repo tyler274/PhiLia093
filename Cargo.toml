@@ -7,6 +7,8 @@ members = [
   "crates/eficore-abi",
   "crates/bls",
   "crates/menu-core",
+  "crates/memtest-core",
+  "crates/memtest-efi",
   "crates/parsing",
   "crates/philia093",
   "crates/philia",

@@ -18,6 +18,7 @@ PURE_SAFE_ROOTS=(
 	"build:crates/build/src/lib.rs"
 	"config:crates/config/src/lib.rs"
 	"menu-core:crates/menu-core/src/lib.rs"
+	"memtest-core:crates/memtest-core/src/lib.rs"
 	"parsing:crates/parsing/src/lib.rs"
 	"philia093:crates/philia093/src/lib.rs"
 	"philia:crates/philia/src/lib.rs"
@@ -30,7 +31,7 @@ PURE_SAFE_ROOTS=(
 AUDITED_ABI_ROOTS=(
 	"eficore-abi:crates/eficore-abi/src/lib.rs"
 )
-UEFI_CRATES=("eficore-abi" "test-payload")
+UEFI_CRATES=("eficore-abi" "memtest-efi" "test-payload")
 BOOT_SHIM_FILES=("crates/boot/src/main.rs" "crates/boot/src/sbat.rs")
 
 for spec in "${PURE_SAFE_ROOTS[@]}"; do

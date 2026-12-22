@@ -266,6 +266,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "philia093-memtest-core"
+version = "0.0.31"
+
+[[package]]
+name = "philia093-memtest-efi"
+version = "0.0.31"
+dependencies = [
+ "philia093-memtest-core",
+ "philia093-menu-core",
+ "uefi",
+ "uefi-raw",
+]
+
+[[package]]
 name = "philia093-menu-core"
 version = "0.0.31"
 
