@@ -1,175 +1,113 @@
-<div align="center">
-
-<img src="assets/logo-philia093.png" alt="PhiLia093 - Hi♪ Love Elf♥ emblem" width="240" />
-
-# PhiLia093
-
-> **Note:** PhiLia093 is a standalone repository originally derived from [Edera Sprout](https://github.com/edera-dev/sprout), preserving Edera's Apache-2.0 license and copyright notice (see [NOTICE](NOTICE) and [LICENSE](LICENSE)). Upstream changes are monitored via [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml).
-
-**Hi♪ Love Elf♥ - Programmable UEFI Secure Bootloader**
-
-[![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-f4a6c6?style=for-the-badge&labelColor=3d2142)](https://github.com/tyler274/PhiLia093)
-[![Upstream](https://img.shields.io/badge/based%20on-Edera%20Sprout-f5d69b?style=for-the-badge&labelColor=3d2142)](https://github.com/edera-dev/sprout)
-[![License](https://img.shields.io/badge/license-Apache%202.0-ffd9e8?style=for-the-badge&labelColor=3d2142)](LICENSE)
-
-<sub>**Elysian Systems Stack:** [Elysian-Realm](https://github.com/tyler274/elysian-realm) (Hi♪ Love Elf♥) · **PhiLia093** (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/Elysia) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
-
-</div>
-
 <p align="center">
-  <img src="assets/logo-small.png" alt="Original Edera Sprout logo" width="64" />
+  <img src="assets/logo-philia093.png" alt="PhiLia093 logo" width="220" />
 </p>
 
+<h1 align="center">PhiLia093</h1>
 
-PhiLia093 is a programmable UEFI Secure Bootloader written in Rust (supporting Boot-on-ZFS).
+<p align="center">
+  Programmable, formally verified, memory-safe UEFI bootloader in Rust for <code>x86_64</code> and <code>aarch64</code>.
+</p>
 
-Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Active sibling kernel repository: `tyler274/Elysia`.)*
+<p align="center">
+  <a href="https://github.com/tyler274/PhiLia093"><img src="https://img.shields.io/badge/arch-x86__64%20%7C%20aarch64-blue" alt="Architectures: x86_64 and aarch64" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0" /></a>
+  <a href="https://crates.io/crates/philia093"><img src="https://img.shields.io/crates/v/philia093.svg" alt="crates.io: philia093" /></a>
+</p>
 
-The name "Sprout" is derived from our company name "Edera" which means "ivy."
-Given that Sprout is the first thing intended to start on an Edera system, the name was apt.
+<p align="center">
+  <strong>Elysian Systems Stack:</strong>
+  <a href="https://github.com/tyler274/Elysia">Elysia</a> |
+  <strong>PhiLia093</strong> |
+  <a href="https://github.com/tyler274/ElyLD">ElyLD</a> |
+  <a href="https://github.com/tyler274/ElyMalloc">ElyMalloc</a> |
+  <a href="https://github.com/tyler274/elysian-realm">elysian-realm</a>
+</p>
 
-It supports `x86_64` and `ARM64` EFI-capable systems. It is designed to require UEFI and can be chainloaded from an
-existing UEFI bootloader or booted by the hardware directly.
+## Overview
 
-Sprout is licensed under Apache 2.0 and is open to modifications and contributions.
+PhiLia093 is a `#![no_std]` UEFI bootloader written in Rust with `#![forbid(unsafe_code)]` across its core, configuration, parsing, BLS, menu, ZFS, and bootloader policy crates. Unavoidable firmware FFI is isolated narrowly in `eficore-abi`, `memtest-efi`, and `test-payload`.
 
-**NOTE**: Sprout is still in beta. Some features may not work as expected.
-Please [report any bugs you find](https://github.com/edera-dev/sprout/issues/new/choose).
+### Key Features
 
-## Background
+- **Configuration and BLS:** Declarative TOML configuration at `\EFI\philia093\philia093.toml`, Boot Loader Specification (BLS) discovery and version sorting, strict mode, dynamic generators, and a graphical/text boot menu (`philia093-menu-core`).
+- **Security and Measured Boot:** UEFI Secure Boot, SBAT policy verification, signed vulnerable-driver blocklist (`.vdb`), TPM2 PCR 5/7/11/12 measurements, TUF Secure Boot metadata verification (`tuf_metadata`), Core Isolation / AMD SKINIT DRTM policy, and the fixed 64-byte `PL093HND` handoff ABI (`philia093`).
+- **Boot-on-ZFS:** Read-only OpenZFS pool access (single-disk, mirror, and RAIDZ1) backed by `elysia-zfs` over UEFI BlockIO behind a Stage-1 FAT32 ESP.
+- **Boot Protocols and Platform Support:** EFI-stub chainloading, direct Linux kernel boot (`x86_64` `bzImage` and `arm64` `Image`), Multiboot2 (`philia093-multiboot2`), HTTP/HTTPS `uki-url` loader validation, `.dtbo` DeviceTree overlay validation/application, RISC-V UEFI / OFW DeviceTree `/chosen` and `mem_rsvmap` checks, firmware resilience/driver autoload/removable fallback, and cryptographic `EFI_RNG_PROTOCOL` random seed handoff.
+- **Pre-Boot Diagnostics:** `philia093-memtest-efi` provides a pure-Rust UEFI memory test and boot-time hardware diagnostics utility.
+- **Formal Verification and CI:** Unbounded Verus SMT proofs (`formal/verus/`, 8 modules, zero `assume`/`admit`/`unsafe`), Kani `0.68.0` bounded model checking, Miri strict-provenance Tree Borrows testing, Lean `4.35.0` pure-core certificates (`formal/lean/`), and headless OVMF + `swtpm` enforcing Secure Boot CI.
+- **NixOS Integration:** `crates/nixos-tool` and `nix/modules/philia093.nix` provide declarative NixOS installation with opt-in activation (`usePhiLia093 = false` by default).
 
-At [Edera] we make compute isolation technology for a wide variety of environments, often ones we do not fully control.
-Our technology uses a hypervisor to boot the host system to provide a new isolation mechanism that works
-with or without hardware virtualization support. To do this, we need to inject our hypervisor at boot time.
+## Quick Start
 
-Unfortunately, GRUB, the most common bootloader on Linux systems today, uses a shell-script like
-configuration system. Both the code that runs to generate a GRUB config and the GRUB config
-itself is fully turing complete. This makes modifying boot configuration difficult and error-prone.
-
-Sprout was designed to take in a machine-readable, writable, and modifiable configuration that treats boot information
-like data plus configuration, and can be chained from both UEFI firmware and GRUB alike.
-
-Sprout aims to be flexible, secure, and modern. Written in Rust, it handles data safely and uses unsafe code as little
-as possible. It also critically must be easy to install into all common distributions, relying on simple principles to
-simplify installation and usage.
-
-## Documentation
-
-### Setup Guides
-
-Some guides support Secure Boot and some do not.
-We recommend running Sprout without Secure Boot for development, and with Secure Boot for production.
-
-| Operating System | Secure Boot Enabled | Link                                                  |
-|------------------|---------------------|-------------------------------------------------------|
-| Fedora           | ✅                   | [Setup Guide](./docs/setup/signed/fedora.md)          |
-| Debian           | ✅                   | [Setup Guide](./docs/setup/signed/debian.md)          |
-| Ubuntu           | ✅                   | [Setup Guide](./docs/setup/signed/ubuntu.md)          |
-| openSUSE         | ✅                   | [Setup Guide](./docs/setup/signed/opensuse.md)        |
-| Fedora           | ❌                   | [Setup Guide](./docs/setup/unsigned/fedora.md)        |
-| Alpine Edge      | ❌                   | [Setup Guide](./docs/setup/unsigned/alpine-edge.md)   |
-| Generic Linux    | ❌                   | [Setup Guide](./docs/setup/unsigned/generic-linux.md) |
-| Windows          | ❌                   | [Setup Guide](./docs/setup/unsigned/windows.md)       |
-
-### Project Documentation
-
-- [Configuration Reference]
-- [Development Guide]
-- [Contributing Guide]
-- [Sprout License]
-- [Code of Conduct]
-- [Security Policy]
-
-## Features
-
-### Current
-
-- [x] Loadable driver support
-- [x] [Bootloader specification (BLS)](https://uapi-group.org/specifications/specs/boot_loader_specification/) support:
-  Type #1 entries, Type #2 unified kernel images, and the extended boot loader partition
-- [x] [UKI support](https://github.com/edera-dev/sprout/issues/6): including images with multiple profiles
-- [x] Boot counting, so `systemd-bless-boot` can assess a boot
-- [x] `loader.conf` support
-- [x] Chainload support
-- [x] Linux boot support via EFI stub
-- [x] Windows boot support via chainload
-- [x] Load Linux initrd from disk
-- [x] Devicetree support
-- [x] Basic, simple, and graphical boot menus
-- [x] A strict mode that follows the BLS specification and systemd-boot exactly
-- [x] Generators for BLS entries, lists, and matrices, with variants
-- [x] BLS autoconfiguration support
-- [x] [Secure Boot support](https://github.com/edera-dev/sprout/issues/20)
-- [x] [Bootloader interface support](https://github.com/edera-dev/sprout/issues/21)
-- [x] [BLS specification conformance](https://github.com/edera-dev/sprout/issues/2)
-
-### Roadmap
-
-- [x] [Full-featured boot menu](https://github.com/edera-dev/sprout/issues/1)
-- [ ] Network boot of unified kernel images (`uki-url`) and devicetree overlays
-- [ ] A random seed for the Linux kernel
-- [ ] [multiboot2 support](https://github.com/edera-dev/sprout/issues/7)
-- [ ] [Linux boot protocol (boot without EFI stub)](https://github.com/edera-dev/sprout/issues/8)
-
-## Concepts
-
-- drivers: loadable EFI modules that can add functionality to the EFI system.
-- autoconfiguration: code that can automatically generate sprout.toml based on the EFI environment.
-- actions: executable code with a configuration that can be run by various other sprout concepts.
-- generators: code that can generate boot entries based on inputs or runtime code.
-- extractors: code that can extract values from the EFI environment.
-- values: key-value pairs that can be specified in the configuration or provided by extractors or generators.
-- entries: boot entries that will be displayed to the user.
-- phases: stages of the bootloader that can be hooked to run actions at specific points.
-
-## Usage
-
-Sprout is provided as a single EFI binary called `philia093.efi`.
-It can be chainloaded from GRUB or other UEFI bootloaders or booted into directly.
-Sprout reads its configuration from `\sprout.toml` in the root of the EFI partition it was loaded from.
-
-This is a configuration that boots a Linux kernel from the EFI partition:
+Place the signed or unsigned binary (`philia093.efi`) on your EFI System Partition and create `\EFI\philia093\philia093.toml`:
 
 ```toml
-# sprout configuration: version 1
 version = 1
 
-# add a boot entry for booting linux
-# which will run the boot-linux action.
 [entries.boot-linux]
 title = "Boot Linux"
 actions = ["boot-linux"]
 
-# use the chainload action to boot linux via the efi stub.
-# the options below are passed to the efi stub as the
-# kernel command line. the initrd is loaded using the efi stub
-# initrd loader mechanism.
 [actions.boot-linux]
 chainload.path = "\\vmlinuz"
 chainload.options = ["root=/dev/sda1"]
 chainload.linux-initrd = "\\initrd"
 ```
 
-On a system that follows the Boot Loader Specification, you may not need to write one. With an ext4 driver
-loaded, autoconfiguration finds the entries on its own:
+On systems following the Boot Loader Specification, autoconfiguration discovers entries automatically once a filesystem driver is loaded:
 
 ```toml
 version = 1
 
 [drivers.ext4]
-path = "\\sprout\\drivers\\ext4.efi"
+path = "\\EFI\\philia093\\drivers\\ext4.efi"
 
 [options]
 autoconfigure = true
 ```
 
-The full list of settings, the command line options, generators, and how Sprout treats BLS entries,
-`loader.conf` and strict mode are in [the configuration reference](./docs/config.md).
+## Workspace Crates
 
-[Edera]: https://edera.dev
-[Configuration Reference]: ./docs/config.md
-[Development Guide]: ./DEVELOPMENT.md
-[Contributing Guide]: ./CONTRIBUTING.md
-[Sprout License]: ./LICENSE
-[Code of Conduct]: ./CODE_OF_CONDUCT.md
-[Security Policy]: ./SECURITY.md
+| Crate | Path | Purpose |
+| --- | --- | --- |
+| `philia093-boot` | `crates/boot` | Bootloader entry point, menu, actions, and handoff orchestration |
+| `philia093-build` | `crates/build` | Build-time asset and logo downscaling helpers |
+| `philia093-config` | `crates/config` | `#![no_std]` TOML configuration schema (`uki-url`, `.dtbo`, ZFS, security, theme) |
+| `philia093-eficore` | `crates/eficore` | Pure-safe EFI helpers, ZFS bridge, random seed, `uki-url`, and `.dtbo` |
+| `philia093-eficore-abi` | `crates/eficore-abi` | Isolated UEFI ABI and `ElyMalloc` global allocator bindings |
+| `philia093-bls` | `crates/bls` | UEFI-free BLS parser, PE/SBAT, `.vdb` blocklist, DRTM, TUF, and OFW DT |
+| `philia093-menu-core` | `crates/menu-core` | Pure-safe boot menu layout, theme, and state machine |
+| `philia093-memtest-core` | `crates/memtest-core` | Pure-safe memory test planner and pattern generators |
+| `philia093-memtest-efi` | `crates/memtest-efi` | Standalone UEFI memory test and hardware diagnostic binary |
+| `philia093-multiboot2` | `crates/multiboot2` | Pure-safe Multiboot2 header parser and info-tag builder |
+| `philia093-parsing` | `crates/parsing` | Value stamping and template parsing helpers |
+| `philia093` | `crates/philia093` | Zero-dependency `#![no_std]` identity, FDT, RNG, and `PL093HND` ABI crate |
+| `philia` | `crates/philia` | Re-export facade crate for `philia093` |
+| `demiurge` | `crates/demiurge` | Re-export facade crate for `philia093` |
+| `philia093-zfs` | `crates/zfs` | Read-only OpenZFS wrapper over `elysia-zfs` |
+| `philia093-test-payload` | `crates/test-payload` | Minimal UEFI payload used by headless OVMF smoke tests |
+| `philia093-nixos-tool` | `crates/nixos-tool` | Standalone NixOS boot-entry and ESP installer CLI |
+
+## Documentation
+
+- [Configuration Reference](docs/config.md)
+- [TPM2 PCR Policy](docs/security/tpm2-pcr-policy.md)
+- [Secure Boot and TPM Audit](docs/security/secure-boot-tpm-audit.md)
+- [Elysian EAC UKI Profile](docs/security/elysian-eac-uki-profile.md)
+- [Surface Pro 11 (`X1E80100`) Hardware Notes](docs/hardware/surface-pro-11-x1e80100.md)
+- [Signed Setup Guides](docs/setup/signed/fedora.md) ([Debian](docs/setup/signed/debian.md), [openSUSE](docs/setup/signed/opensuse.md), [Ubuntu](docs/setup/signed/ubuntu.md))
+- [Unsigned Setup Guides](docs/setup/unsigned/generic-linux.md) ([Alpine Edge](docs/setup/unsigned/alpine-edge.md), [Fedora](docs/setup/unsigned/fedora.md), [Windows](docs/setup/unsigned/windows.md))
+- [Development Guide](DEVELOPMENT.md) | [Contributing Guide](CONTRIBUTING.md) | [Security Policy](SECURITY.md) | [Code of Conduct](CODE_OF_CONDUCT.md)
+
+## Issues and Sponsorship
+
+- Bug reports and feature requests: [tyler274/PhiLia093/issues](https://github.com/tyler274/PhiLia093/issues)
+- Sponsor development: [github.com/sponsors/tyler274](https://github.com/sponsors/tyler274)
+
+## Upstream Attribution
+
+PhiLia093 was originally derived from [Edera Sprout](https://github.com/edera-dev/sprout) and preserves its Apache-2.0 license and copyright notices in [NOTICE](NOTICE) and [LICENSE](LICENSE).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
