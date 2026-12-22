@@ -424,7 +424,12 @@ mod tests {
         linux_static.initrd = Some(PathBuf::from("/boot/linux.initrd"));
         linux_static.devicetree = Some(PathBuf::from("/boot/board.dtb"));
 
-        let elysia = make_extra_profile("elysia", ProfileKind::Elysia, "Elysia Kernel", Some("02-elysia"));
+        let elysia = make_extra_profile(
+            "elysia",
+            ProfileKind::Elysia,
+            "Elysia Kernel",
+            Some("02-elysia"),
+        );
 
         let mut rescue_uki = make_extra_profile(
             "rescue",
@@ -498,7 +503,12 @@ mod tests {
             "Linux UKI",
             Some("01-linux"),
         );
-        let elysia = make_extra_profile("elysia", ProfileKind::Elysia, "Elysia Kernel", Some("02-elysia"));
+        let elysia = make_extra_profile(
+            "elysia",
+            ProfileKind::Elysia,
+            "Elysia Kernel",
+            Some("02-elysia"),
+        );
         let rescue = make_extra_profile(
             "rescue",
             ProfileKind::Rescue,
