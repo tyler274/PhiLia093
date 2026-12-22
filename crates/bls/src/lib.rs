@@ -1573,8 +1573,8 @@ mod tests {
         assert!(!is_addon_file_name("plain.efi"));
 
         assert_eq!(
-            uki_addon_dir_name("moss-cyrene+3-1.efi").as_deref(),
-            Some("moss-cyrene.efi.extra.d")
+            uki_addon_dir_name("elysia-cyrene+3-1.efi").as_deref(),
+            Some("elysia-cyrene.efi.extra.d")
         );
         assert_eq!(
             uki_addon_dir_name("nixos-generation-42.efi").as_deref(),

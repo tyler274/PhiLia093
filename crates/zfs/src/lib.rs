@@ -477,14 +477,14 @@ mod tests {
         assert!(ZfsUri::parse("\\loader\\entries").is_none());
         assert!(ZfsUri::parse("PciRoot(0x0)/HD(1,GPT,abc)/\\vmlinuz").is_none());
 
-        let uri = ZfsUri::parse("zfs:rpool/ROOT/moss@snap1:/\\loader\\entries")
+        let uri = ZfsUri::parse("zfs:rpool/ROOT/elysia@snap1:/\\loader\\entries")
             .unwrap()
             .unwrap();
         assert_eq!(uri.pool(), "rpool");
-        assert_eq!(uri.dataset(), Some("ROOT/moss"));
+        assert_eq!(uri.dataset(), Some("ROOT/elysia"));
         assert_eq!(uri.snapshot(), Some("snap1"));
-        assert_eq!(uri.dataset_spec(), "rpool/ROOT/moss@snap1");
-        assert_eq!(uri.root_uri(), "zfs:rpool/ROOT/moss@snap1:/");
+        assert_eq!(uri.dataset_spec(), "rpool/ROOT/elysia@snap1");
+        assert_eq!(uri.root_uri(), "zfs:rpool/ROOT/elysia@snap1:/");
         assert_eq!(uri.path(), "/loader/entries");
         assert!(!uri.is_root());
 
@@ -509,21 +509,21 @@ mod tests {
         assert_eq!(normalize_zfs_path(""), "/");
         assert_eq!(normalize_zfs_path("\\\\"), "/");
         assert_eq!(
-            normalize_zfs_path("\\EFI\\Linux\\moss.efi"),
-            "/EFI/Linux/moss.efi"
+            normalize_zfs_path("\\EFI\\Linux\\elysia.efi"),
+            "/EFI/Linux/elysia.efi"
         );
         assert_eq!(
             normalize_zfs_path("//loader/./entries//"),
             "/loader/entries"
         );
         assert_eq!(
-            join_zfs_path("\\loader\\entries", "moss.conf"),
-            "/loader/entries/moss.conf"
+            join_zfs_path("\\loader\\entries", "elysia.conf"),
+            "/loader/entries/elysia.conf"
         );
         assert_eq!(join_zfs_path("/", "vmlinuz"), "/vmlinuz");
         assert_eq!(
-            split_parent("/EFI/Linux/moss.efi"),
-            ("/EFI/Linux", "moss.efi")
+            split_parent("/EFI/Linux/elysia.efi"),
+            ("/EFI/Linux", "elysia.efi")
         );
         assert_eq!(split_parent("/vmlinuz"), ("/", "vmlinuz"));
     }
