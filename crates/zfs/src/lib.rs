@@ -1,4 +1,4 @@
-//! Pure-Rust `#![no_std]` read-only OpenZFS helpers for Sprout, backed by `moss-zfs`.
+//! Pure-Rust `#![no_std]` read-only OpenZFS helpers for Sprout, backed by `elysia-zfs`.
 //!
 //! This crate has no UEFI dependencies so URI parsing, vdev selection, mirror failover,
 //! and dataset/snapshot lookup can be unit-tested on non-UEFI host targets.
@@ -13,7 +13,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, anyhow, bail};
 use core::cmp::Ordering;
-pub use moss_zfs::{
+pub use elysia_zfs::{
     BlockDevice, DatasetInfo, DatasetKey, Dva, OpenedDataset, RaidzVdev, SliceDevice, SnapshotInfo,
     VdevProbe, VecDevice, ZfsError, ZfsPool, ZplDirEntry, ZplFilesystem, ZplNodeType,
     compare_uberblocks, probe_vdev,
@@ -96,7 +96,7 @@ impl ZfsUri {
         self.snapshot.as_deref()
     }
 
-    /// Full `moss-zfs` dataset/snapshot specification (for example `"rpool/ROOT/default@s1"`).
+    /// Full `elysia-zfs` dataset/snapshot specification (for example `"rpool/ROOT/default@s1"`).
     pub fn dataset_spec(&self) -> String {
         let mut out = self.pool.clone();
         if let Some(ref ds) = self.dataset {
@@ -470,7 +470,7 @@ pub fn read_file_exact_at<D: BlockDevice>(
 mod tests {
     use super::*;
     use alloc::vec;
-    use moss_zfs::SliceDevice;
+    use elysia_zfs::SliceDevice;
 
     #[test]
     fn parses_zfs_uris() {
@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn mirror_vdev_fails_over_on_corrupt_member() {
-        let dev_len = moss_zfs::VDEV_LABEL_START_SIZE as usize + 4096;
+        let dev_len = elysia_zfs::VDEV_LABEL_START_SIZE as usize + 4096;
         let bad = vec![0xAAu8; dev_len];
         let good = vec![0x55u8; dev_len];
         let mirror = MirrorVdev::new(vec![SliceDevice::new(&bad), SliceDevice::new(&good)])
@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn mirror_vdev_returns_error_when_all_members_fail_verify() {
-        let dev_len = moss_zfs::VDEV_LABEL_START_SIZE as usize + 4096;
+        let dev_len = elysia_zfs::VDEV_LABEL_START_SIZE as usize + 4096;
         let bad1 = vec![0x11u8; dev_len];
         let bad2 = vec![0x22u8; dev_len];
         let mirror = MirrorVdev::new(vec![SliceDevice::new(&bad1), SliceDevice::new(&bad2)])

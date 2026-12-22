@@ -25,7 +25,7 @@
       toolchainHash = "sha256-+xUr6Al1wZSqX8aEsq7DpuFOK4Ve/i+qTl+K5uWQ9GM=";
       cargoOutputHashes = {
         "elymalloc-core-3.7.2" = "sha256-vo5O2PSQxbOvdcDhO0X2fF30kTM7Emr5ziMy+NRFG0Y=";
-        "moss-zfs-0.1.0" = "sha256-V9J881kTGQfOo4DHgp0dowEOL9fla/1yxBogv3DC4uA=";
+        "elysia-zfs-0.1.0" = "sha256-gsIOBhC5motkBBqricU1dZPK6hIFgZPwbwb/B+TgEiU=";
       };
       mkPhilia093Efi =
         {

@@ -72,7 +72,7 @@ branch = "main3"
 default-features = false
 features = ["uefi"]
 
-[workspace.dependencies.moss-zfs]
+[workspace.dependencies.elysia-zfs]
 git = "https://github.com/tyler274/Elysia.git"
 branch = "master"
 default-features = false

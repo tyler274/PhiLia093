@@ -3,7 +3,7 @@
 # Do not add uefi or uefi-raw as dependencies.
 [package]
 name = "philia093-zfs"
-description = "Sprout read-only OpenZFS support backed by moss-zfs (UEFI-free)"
+description = "Sprout read-only OpenZFS support backed by elysia-zfs (UEFI-free)"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true
@@ -12,7 +12,7 @@ edition.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-moss-zfs.workspace = true
+elysia-zfs.workspace = true
 
 [lints]
 workspace = true
