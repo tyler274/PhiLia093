@@ -65,6 +65,10 @@ pub mod extractors;
 /// generators: Runtime code that can generate entries with specific values.
 pub mod generators;
 
+/// linux_direct: Pure-safe direct Linux kernel boot handoff models without EFI stub.
+#[allow(unexpected_cfgs)]
+pub mod linux_direct;
+
 /// menu: Display a boot menu to select an entry to boot.
 pub mod menu;
 
