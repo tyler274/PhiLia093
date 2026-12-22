@@ -95,6 +95,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysia-zfs"
+version = "0.1.0"
+source = "git+https://github.com/tyler274/Elysia.git?branch=master#aee6af77cf59a2221e841aeed01b5ebc848fe3e1"
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -175,11 +180,6 @@ dependencies = [
  "adler2",
  "simd-adler32",
 ]
-
-[[package]]
-name = "moss-zfs"
-version = "0.1.0"
-source = "git+https://github.com/tyler274/Elysia.git?branch=master#801852d64af3006eab329e127d6e7f6aeb30e83f"
 
 [[package]]
 name = "philia"
@@ -293,7 +293,7 @@ name = "philia093-zfs"
 version = "0.0.31"
 dependencies = [
  "anyhow",
- "moss-zfs",
+ "elysia-zfs",
 ]
 
 [[package]]

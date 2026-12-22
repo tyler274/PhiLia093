@@ -19,7 +19,7 @@ const MAX_READ_CHUNK_BYTES: usize = 1024 * 1024;
 /// Minimum device size required for OpenZFS vdev labels (`4 * 256 KiB` = 1 MiB).
 const MIN_ZFS_DEVICE_BYTES: u64 = 4 * 256 * 1024;
 
-/// Read-only `moss_zfs::BlockDevice` adapter backed by a UEFI `BlockIO` handle.
+/// Read-only `elysia_zfs::BlockDevice` adapter backed by a UEFI `BlockIO` handle.
 ///
 /// Protocols are opened shared (`GetProtocol`) on each read so active filesystem drivers
 /// (including the Stage-1 FAT32 ESP) are never disconnected.

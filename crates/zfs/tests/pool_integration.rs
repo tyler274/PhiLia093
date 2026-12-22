@@ -6,7 +6,7 @@
 mod common;
 
 use common::{PoolTopology, build_populated_pool, corrupt_payload_byte, read_all_bytes};
-use moss_zfs::VecDevice;
+use elysia_zfs::VecDevice;
 use philia093_zfs::{
     DatasetKey, ZfsVdev, ZplFilesystem, open_pool_from_devices, path_exists, read_dir_optional,
     read_file_bytes, read_file_exact_at, resolve_dataset_spec,

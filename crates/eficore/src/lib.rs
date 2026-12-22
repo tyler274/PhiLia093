@@ -46,7 +46,7 @@ pub mod secure;
 /// Finding the Extended Boot Loader Partition.
 pub mod xbootldr;
 
-/// Read-only OpenZFS access over UEFI BlockIO devices backed by moss-zfs.
+/// Read-only OpenZFS access over UEFI BlockIO devices backed by elysia-zfs.
 pub mod zfs;
 
 /// Support for the shim loader application that enables Secure Boot.

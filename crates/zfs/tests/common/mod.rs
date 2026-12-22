@@ -1,15 +1,15 @@
 //! Pure-Rust `#![forbid(unsafe_code)]` OpenZFS pool image builder for host integration tests and
 //! headless OVMF smoke testing.
 //!
-//! Uses only public `moss_zfs` APIs to synthesize valid single-disk, 2-way mirror, and 3-disk
+//! Uses only public `elysia_zfs` APIs to synthesize valid single-disk, 2-way mirror, and 3-disk
 //! RAIDZ1 OpenZFS pools with directories, files, BLS entries, optional `bootfs`, and snapshots.
 #![forbid(unsafe_code)]
 #![allow(dead_code)]
 
-use moss_zfs::blkptr::DMU_OT_DNODE;
-use moss_zfs::dmu::encode_micro_zap;
-use moss_zfs::label::{VDEV_PHYS_OFFSET, VDEV_UBERBLOCK_RING_OFFSET, format_vdev_phys};
-use moss_zfs::{
+use elysia_zfs::blkptr::DMU_OT_DNODE;
+use elysia_zfs::dmu::encode_micro_zap;
+use elysia_zfs::label::{VDEV_PHYS_OFFSET, VDEV_UBERBLOCK_RING_OFFSET, format_vdev_phys};
+use elysia_zfs::{
     Blkptr, BlockDevice, BlockDeviceMut, ChecksumAlgorithm, CompressionAlgo, DnodePhys, Dva,
     Endianness, FatZapValue, NvList, NvValue, RaidzParity, RaidzVdev, S_IFDIR, SA_MAGIC,
     SPA_VERSION_FEATURES, SpaceMapOp, UBERBLOCK_MAGIC, Uberblock, VDEV_LABEL_START_SIZE,
@@ -873,7 +873,7 @@ fn populate_files<D: BlockDeviceMut>(
 }
 
 /// Builds a populated OpenZFS pool image set (`1` disk for `Single`, `2` for `Mirror`, `3` for
-/// `Raidz1`) using `moss_zfs::ZfsDatasetWriter`.
+/// `Raidz1`) using `elysia_zfs::ZfsDatasetWriter`.
 pub fn build_populated_pool(
     pool_name: &str,
     topology: PoolTopology,
