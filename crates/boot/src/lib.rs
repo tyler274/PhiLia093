@@ -62,6 +62,10 @@ pub mod entries;
 /// extractors: Runtime code that can extract values into the Sprout context.
 pub mod extractors;
 
+/// firmware_resilience: Pure-safe firmware watchdog, driver autoload, fallback, and recovery.
+#[allow(unexpected_cfgs)]
+pub mod firmware_resilience;
+
 /// generators: Runtime code that can generate entries with specific values.
 pub mod generators;
 
