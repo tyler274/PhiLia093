@@ -11,8 +11,10 @@ use core::{cmp::Ordering, str::FromStr};
 pub mod driver_blocklist;
 pub mod drtm;
 mod loader_conf;
+pub mod ofw_dt;
 mod pe;
 pub mod sbat;
+pub mod tuf_metadata;
 mod uki;
 #[cfg(any(kani, test))]
 mod verify;
@@ -30,6 +32,12 @@ pub use drtm::{
     SecurityLaunchPlan, SlbMetadata, evaluate_security_plan,
 };
 pub use loader_conf::{ConsoleMode, LoaderConf, LoaderTimeout, RebootOnError};
+pub use ofw_dt::{
+    ChosenInfo, DEFAULT_MAX_HART_ID, FDT_RESERVE_ENTRY_LEN, MAX_CHOSEN_BOOTARGS_LEN,
+    MAX_CHOSEN_RNG_SEED_LEN, MAX_MEM_RESERVE_ENTRIES, MIN_CHOSEN_RNG_SEED_LEN, OFW_FDT_HEADER_LEN,
+    OFW_FDT_MAGIC, OFW_FDT_MIN_VERSION, OFW_MAX_DTB_SIZE, OfwDtError, PhysRegion,
+    parse_and_validate_mem_rsvmap, parse_boot_hartid, validate_initrd_range, validate_ofw_chosen,
+};
 pub use pe::{
     MAX_SECTION_SIZE, PE_MACHINE_AARCH64, PE_MACHINE_X86_64, PeImage, PeSection, ReadAt, read_pe,
     read_pe_with_limit, read_sections,
@@ -37,6 +45,13 @@ pub use pe::{
 pub use sbat::{
     MAX_SBAT_BYTES, parse_sbat_entries, parse_sbat_policy, verify_pe_sbat,
     verify_sbat_against_policy,
+};
+pub use tuf_metadata::{
+    MAX_ENVELOPE_SIGS, MAX_ROLE_KEYS, MAX_TARGET_ARTIFACT_BYTES, MAX_TARGET_ENTRIES,
+    TUF_KEY_ID_LEN, TUF_SHA256_LEN, TUF_SPEC_MAJOR, TufDigest, TufError, TufKeyId,
+    TufMetadataEnvelope, TufRole, TufRolePolicy, TufSignature, TufTargetEntry, TufUpdateState,
+    check_version_and_expiry, count_distinct_valid_key_indices, verify_metadata_envelope,
+    verify_snapshot_targets_pin, verify_target_artifact,
 };
 pub use uki::{
     ADDON_SECTIONS, MAX_PROFILES, OsRelease, ProfileInfo, UKI_SECTIONS, UkiProfile,
