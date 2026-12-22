@@ -9,6 +9,7 @@ members = [
   "crates/menu-core",
   "crates/memtest-core",
   "crates/memtest-efi",
+  "crates/multiboot2",
   "crates/parsing",
   "crates/philia093",
   "crates/philia",
