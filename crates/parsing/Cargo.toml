@@ -4,6 +4,7 @@
 [package]
 name = "philia093-parsing"
 description = "Sprout Parsing Utilities (UEFI-free)"
+readme = "README.md"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true

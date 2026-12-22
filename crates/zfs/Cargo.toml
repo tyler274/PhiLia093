@@ -4,6 +4,7 @@
 [package]
 name = "philia093-zfs"
 description = "Sprout read-only OpenZFS support backed by elysia-zfs (UEFI-free)"
+readme = "README.md"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true

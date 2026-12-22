@@ -70,6 +70,28 @@ jobs:
           python3 -W error -B scripts/check-semver.py --manifest crates/philia093/Cargo.toml --allow-equal
         fi
 
+    - name: verify publishable crate READMEs and zero em dashes
+      run: |
+        set -euo pipefail
+        for dir in bls build config eficore eficore-abi parsing zfs philia093 philia demiurge; do
+          readme="crates/${dir}/README.md"
+          manifest="crates/${dir}/Cargo.toml"
+          if [[ ! -s "${readme}" ]]; then
+            echo "::error::Missing or empty README: ${readme}"
+            exit 1
+          fi
+          if ! grep -Eq '^readme[[:space:]]*=[[:space:]]*"README\.md"' "${manifest}"; then
+            echo "::error::Missing readme = \"README.md\" in ${manifest}"
+            exit 1
+          fi
+          if python3 -c 'import pathlib, sys; sys.exit(1 if "\u2014" in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8") else 0)' "${readme}"; then
+            echo "OK: ${readme}"
+          else
+            echo "::error::Unicode em dash (U+2014) found in ${readme}"
+            exit 1
+          fi
+        done
+
     - name: run rustdoc with warnings and broken links denied
       env:
         RUSTDOCFLAGS: "-D warnings -D rustdoc::broken_intra_doc_links"

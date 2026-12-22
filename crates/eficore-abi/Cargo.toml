@@ -1,6 +1,7 @@
 [package]
 name = "philia093-eficore-abi"
 description = "Audited low-level UEFI FFI and unsafe hardware primitives for Sprout"
+readme = "README.md"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true

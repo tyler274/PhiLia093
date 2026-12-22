@@ -13,9 +13,9 @@ use philia093_zfs::{
 };
 
 const BLS_ENTRY_V1: &[u8] =
-    b"title Moss Snapshot V1\nlinux /vmlinuz\ninitrd /initrd.img\noptions root=ZFS=rpool/ROOT\n";
+    b"title Elysia Snapshot V1\nlinux /vmlinuz\ninitrd /initrd.img\noptions root=ZFS=rpool/ROOT\n";
 const BLS_ENTRY_V2: &[u8] =
-    b"title Moss Live V2\nlinux /vmlinuz\ninitrd /initrd.img\noptions root=ZFS=rpool/ROOT rw\n";
+    b"title Elysia Live V2\nlinux /vmlinuz\ninitrd /initrd.img\noptions root=ZFS=rpool/ROOT rw\n";
 const FAKE_KERNEL: &[u8] = b"MZ-SYNTHETIC-KERNEL-PAYLOAD-0123456789ABCDEF";
 const FAKE_INITRD: &[u8] = b"CPIO-SYNTHETIC-INITRD-PAYLOAD-FEDCBA9876543210";
 const FAKE_UKI: &[u8] = b"MZ-SYNTHETIC-UKI-PAYLOAD-FOR-ZFS-INTEGRATION-TEST";
@@ -29,12 +29,12 @@ fn single_disk_pool_reads_bls_kernel_initrd_uki_and_snapshot() {
         PoolTopology::Single,
         true,
         &[
-            ("/loader/entries/moss.conf", BLS_ENTRY_V1),
+            ("/loader/entries/elysia.conf", BLS_ENTRY_V1),
             ("/vmlinuz", FAKE_KERNEL),
             ("/initrd.img", FAKE_INITRD),
-            ("/EFI/Linux/moss.efi", FAKE_UKI),
+            ("/EFI/Linux/elysia.efi", FAKE_UKI),
         ],
-        Some(("snap1", &[("/loader/entries/moss.conf", BLS_ENTRY_V2)])),
+        Some(("snap1", &[("/loader/entries/elysia.conf", BLS_ENTRY_V2)])),
     );
     let pool = open_pool_from_devices("rpool", vec![VecDevice::new(disks[0].clone())])
         .expect("single-disk pool should open");
@@ -58,19 +58,19 @@ fn single_disk_pool_reads_bls_kernel_initrd_uki_and_snapshot() {
 
     let entries = read_dir_optional(&live_zpl, "\\loader\\entries").expect("readdir entries");
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].name, "moss.conf");
+    assert_eq!(entries[0].name, "elysia.conf");
     assert!(
         read_dir_optional(&live_zpl, "/does/not/exist")
             .unwrap()
             .is_empty()
     );
 
-    assert!(path_exists(&live_zpl, "/loader/entries/moss.conf"));
-    assert!(path_exists(&live_zpl, "\\EFI\\Linux\\moss.efi"));
+    assert!(path_exists(&live_zpl, "/loader/entries/elysia.conf"));
+    assert!(path_exists(&live_zpl, "\\EFI\\Linux\\elysia.efi"));
     assert!(!path_exists(&live_zpl, "/loader/entries/missing.conf"));
 
     assert_eq!(
-        read_file_bytes(&live_zpl, "/loader/entries/moss.conf").unwrap(),
+        read_file_bytes(&live_zpl, "/loader/entries/elysia.conf").unwrap(),
         BLS_ENTRY_V2
     );
     assert_eq!(read_file_bytes(&live_zpl, "/vmlinuz").unwrap(), FAKE_KERNEL);
@@ -79,12 +79,14 @@ fn single_disk_pool_reads_bls_kernel_initrd_uki_and_snapshot() {
         FAKE_INITRD
     );
     assert_eq!(
-        read_file_bytes(&live_zpl, "/EFI/Linux/moss.efi").unwrap(),
+        read_file_bytes(&live_zpl, "/EFI/Linux/elysia.efi").unwrap(),
         FAKE_UKI
     );
 
     // Random-access slice read and EOF enforcement.
-    let ino = live_zpl.resolve_path("/EFI/Linux/moss.efi", true).unwrap();
+    let ino = live_zpl
+        .resolve_path("/EFI/Linux/elysia.efi", true)
+        .unwrap();
     let mut slice = [0u8; 16];
     read_file_exact_at(&live_zpl, ino, 3, &mut slice).expect("slice read should succeed");
     assert_eq!(&slice, &FAKE_UKI[3..19]);
@@ -97,7 +99,7 @@ fn single_disk_pool_reads_bls_kernel_initrd_uki_and_snapshot() {
         .expect("open snapshot dataset");
     let snap_zpl = ZplFilesystem::open(pool.device(), &snap_opened).expect("mount snapshot ZPL");
     assert_eq!(
-        read_file_bytes(&snap_zpl, "/loader/entries/moss.conf").unwrap(),
+        read_file_bytes(&snap_zpl, "/loader/entries/elysia.conf").unwrap(),
         BLS_ENTRY_V1
     );
 }
