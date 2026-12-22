@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   verify-and-publish:
-    name: Verify Release & Publish philia093 to crates.io
+    name: Verify Release & Publish philia093, philia, demiurge to crates.io
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -73,13 +73,13 @@ jobs:
     - name: run rustdoc with warnings and broken links denied
       env:
         RUSTDOCFLAGS: "-D warnings -D rustdoc::broken_intra_doc_links"
-      run: cargo doc --no-deps --locked -p philia093 --target x86_64-unknown-uefi
+      run: cargo doc --no-deps --locked -p philia093 -p philia -p demiurge --target x86_64-unknown-uefi
 
-    - name: run philia093 test suite
-      run: cargo test --locked -p philia093
+    - name: run philia093, philia, and demiurge test suites
+      run: cargo test --locked -p philia093 -p philia -p demiurge
 
-    - name: dry-run crate publish
-      run: cargo publish --dry-run --locked -p philia093
+    - name: dry-run crate publishes
+      run: cargo publish --dry-run --locked -p philia093 -p philia -p demiurge
 
     - name: authenticate via crates.io OIDC Trusted Publishing
       if: github.event_name == 'release' || inputs.dry_run == false
@@ -87,18 +87,29 @@ jobs:
       continue-on-error: true
       uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-    - name: publish philia093 to crates.io
+    - name: publish philia093, philia, and demiurge to crates.io
       if: github.event_name == 'release' || inputs.dry_run == false
       env:
         OIDC_TOKEN: "${{ steps.crates-auth.outputs.token }}"
         FALLBACK_TOKEN: "${{ secrets.CARGO_REGISTRY_TOKEN }}"
       run: |
         set -euo pipefail
-        if [[ -n "${OIDC_TOKEN}" ]]; then
-          CARGO_REGISTRY_TOKEN="${OIDC_TOKEN}" cargo publish --locked -p philia093
-        elif [[ -n "${FALLBACK_TOKEN}" ]]; then
-          CARGO_REGISTRY_TOKEN="${FALLBACK_TOKEN}" cargo publish --locked -p philia093
-        else
+        TOKEN="${OIDC_TOKEN:-${FALLBACK_TOKEN}}"
+        if [[ -z "${TOKEN}" ]]; then
           echo "::error::Neither crates.io OIDC token nor CARGO_REGISTRY_TOKEN secret is available."
           exit 1
         fi
+        USER_AGENT="elysian-realm-release/1.0 (https://github.com/tyler274/PhiLia093)"
+        for crate in philia093 philia demiurge; do
+          version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' "crates/${crate}/Cargo.toml")"
+          status="$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -H "User-Agent: ${USER_AGENT}" "https://crates.io/api/v1/crates/${crate}/${version}")"
+          if [[ "${status}" == "200" ]]; then
+            echo "Skipping ${crate} ${version}: already published on crates.io."
+            continue
+          elif [[ "${status}" != "404" ]]; then
+            echo "::error::Unexpected HTTP ${status} querying crates.io for ${crate} ${version}."
+            exit 1
+          fi
+          echo "Publishing ${crate} ${version} to crates.io..."
+          CARGO_REGISTRY_TOKEN="${TOKEN}" cargo publish --locked -p "${crate}"
+        done

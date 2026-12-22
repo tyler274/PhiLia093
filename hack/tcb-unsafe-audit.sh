@@ -20,6 +20,8 @@ PURE_SAFE_ROOTS=(
 	"menu-core:crates/menu-core/src/lib.rs"
 	"parsing:crates/parsing/src/lib.rs"
 	"philia093:crates/philia093/src/lib.rs"
+	"philia:crates/philia/src/lib.rs"
+	"demiurge:crates/demiurge/src/lib.rs"
 	"zfs:crates/zfs/src/lib.rs"
 	"nixos-tool:crates/nixos-tool/src/main.rs"
 	"boot:crates/boot/src/lib.rs"

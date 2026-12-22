@@ -1,0 +1,21 @@
+[package]
+name = "demiurge"
+version = "0.1.0-alpha.2"
+edition = "2024"
+license = "Apache-2.0"
+description = "Demiurge alias facade crate for PhiLia093 UEFI bootloader (secure boot, Boot-on-ZFS, core isolation)"
+repository = "https://github.com/tyler274/PhiLia093"
+documentation = "https://docs.rs/demiurge"
+readme = "README.md"
+keywords = ["uefi", "bootloader", "secure-boot", "zfs", "no-std"]
+categories = ["os", "no-std"]
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-uefi"
+targets = ["x86_64-unknown-uefi", "aarch64-unknown-uefi"]
+
+[dependencies]
+philia093 = { version = "0.1.0-alpha.2", path = "../philia093" }
+
+[lints]
+workspace = true
