@@ -7,6 +7,7 @@
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    elyos-formal.url = "github:tyler274/elysian-realm?dir=nix/formal-toolchain";
   };
 
   outputs =
@@ -14,6 +15,7 @@
       self,
       nixpkgs,
       fenix,
+      elyos-formal,
     }:
     let
       supportedSystems = [
@@ -174,19 +176,20 @@
         {
           default = pkgs.mkShell (
             {
-              packages = with pkgs; [
-                dosfstools
-                lean4
-                mtools
-                openssl
-                parted
-                python3
-                python3Packages.virt-firmware
-                qemu
-                sbctl
-                sbsigntool
-                swtpm
-              ];
+              packages =
+                (with pkgs; [
+                  dosfstools
+                  mtools
+                  openssl
+                  parted
+                  python3
+                  python3Packages.virt-firmware
+                  qemu
+                  sbctl
+                  sbsigntool
+                  swtpm
+                ])
+                ++ [ elyos-formal.packages.${system}.lean4 ];
             }
             # The Secure Boot harnesses in hack/dev/secureboot boot x86_64 q35 with this firmware.
             // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
