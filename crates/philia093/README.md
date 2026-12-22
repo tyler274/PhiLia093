@@ -48,8 +48,7 @@ The v1 UEFI Configuration Table handoff (`RawBootHandoffV1`) uses a fixed
 
 ## Upstream Attribution
 
-`PhiLia093` originated as a fork of [Edera Sprout](https://github.com/edera-dev/sprout)
-(Apache License 2.0) and retains full attribution to its upstream contributors.
+`PhiLia093` was originally derived from [Edera Sprout](https://github.com/edera-dev/sprout) and preserves its Apache-2.0 license and copyright notices in [NOTICE](NOTICE) and [LICENSE](LICENSE).
 
 ## License
 
