@@ -1328,8 +1328,7 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
             .to_bytes()
             .map_err(|err| anyhow::anyhow!("philia093 handoff contract invalid: {:?}", err))?;
         let installed_handoff = eficore::philia::InstalledPhiliaHandoff::install(&handoff_bytes)?;
-        let installed_rng_seed =
-            eficore::platform::rng::InstalledRandomSeed::install_from_firmware();
+        let installed_rng_seed = eficore::random_seed::InstalledRandomSeed::install_from_firmware();
         info!(
             "philia093 handoff: version={} stage={} boot_pool={:?} secure_boot={:?} \
              dma={:?}(locked={}) drtm={:?}(active={}, slb=0x{:x}+{}) \

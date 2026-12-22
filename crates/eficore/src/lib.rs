@@ -40,6 +40,10 @@ pub mod philia;
 /// platform: Integration or support code for specific hardware platforms.
 pub mod platform;
 
+/// Cryptographic `EFI_RNG_PROTOCOL` random seed handoff and entropy validation.
+#[allow(unexpected_cfgs)]
+pub mod random_seed;
+
 /// Secure Boot support.
 pub mod secure;
 
