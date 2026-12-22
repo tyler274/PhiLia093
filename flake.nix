@@ -52,7 +52,7 @@
           # Host build scripts (philia093-build) run on the build platform via cc.
           buildPhase = ''
             runHook preBuild
-            cargo build --release --frozen --offline --target ${uefiTarget} --bin philia093
+            cargo build --release --frozen --offline --target ${uefiTarget} --bin philia093 --bin philia093-memtest
             runHook postBuild
           '';
 
@@ -63,8 +63,12 @@
             mkdir -p "$out/share/philia093" "$out/share/sprout"
             install -m 0644 "target/${uefiTarget}/release/philia093.efi" \
               "$out/share/philia093/philia093-${efiArch}.efi"
+            install -m 0644 "target/${uefiTarget}/release/philia093-memtest.efi" \
+              "$out/share/philia093/philia093-memtest-${efiArch}.efi"
             ln -s "../philia093/philia093-${efiArch}.efi" \
               "$out/share/sprout/sprout-${efiArch}.efi"
+            ln -s "../philia093/philia093-memtest-${efiArch}.efi" \
+              "$out/share/sprout/sprout-memtest-${efiArch}.efi"
             runHook postInstall
           '';
 
@@ -305,6 +309,8 @@
           philia093-efi-pe32plus = pkgs.runCommand "philia093-efi-pe32plus-check" { } ''
             ${pkgs.python3}/bin/python3 "${pe32CheckScript}" \
               "${efiPkg}/share/philia093/philia093-${efiArch}.efi" "${expectedMachine}"
+            ${pkgs.python3}/bin/python3 "${pe32CheckScript}" \
+              "${efiPkg}/share/philia093/philia093-memtest-${efiArch}.efi" "${expectedMachine}"
             touch "$out"
           '';
         }

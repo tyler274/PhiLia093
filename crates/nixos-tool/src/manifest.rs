@@ -167,6 +167,8 @@ pub enum ProfileKind {
     Moss,
     /// Signed rescue or ZFS-rollback entry.
     Rescue,
+    /// Signed Rust UEFI memory test and hardware diagnostics entry.
+    Memtest,
 }
 
 /// Extra boot profile hook supporting dual-kernel Linux + Elysia, rescue/ZFS-rollback, and custom
@@ -175,7 +177,7 @@ pub enum ProfileKind {
 pub struct ExtraProfileSpec {
     /// Stable profile identifier (used for action/entry names and ESP filename).
     pub id: String,
-    /// Semantic profile kind (`efi`, `linux-uki`, `elysia`, `rescue`; legacy alias `moss`).
+    /// Semantic profile kind (`efi`, `linux-uki`, `elysia`, `rescue`, `memtest`; legacy alias `moss`).
     #[serde(default)]
     pub kind: ProfileKind,
     /// Menu display title.
@@ -404,6 +406,20 @@ mod tests {
         let spec: ExtraProfileSpec = serde_json::from_str(json).expect("parse elysia profile");
         assert_eq!(spec.kind, ProfileKind::Elysia);
         assert_eq!(spec.esp_efi_filename(), "sprout-profile-elysia.efi");
+    }
+
+    #[test]
+    fn memtest_profile_kind_parses_cleanly() {
+        let json = r#"{
+            "id": "memtest",
+            "kind": "memtest",
+            "title": "Hardware Diagnostics & Memory Test (Rust MemTest)",
+            "efi_binary": "/nix/store/abc-philia093-memtest.efi",
+            "options": ["--fast", "--auto-exit"]
+        }"#;
+        let spec: ExtraProfileSpec = serde_json::from_str(json).expect("parse memtest profile");
+        assert_eq!(spec.kind, ProfileKind::Memtest);
+        assert_eq!(spec.esp_efi_filename(), "sprout-profile-memtest.efi");
     }
 
     #[test]
