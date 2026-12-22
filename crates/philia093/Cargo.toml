@@ -1,9 +1,9 @@
 [package]
 name = "philia093"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 edition = "2024"
 license = "Apache-2.0"
-description = "PhiLia093 UEFI bootloader — secure boot, Boot-on-ZFS, and core isolation (evolution of Sprout)"
+description = "PhiLia093 UEFI bootloader: secure boot, Boot-on-ZFS, and core isolation"
 repository = "https://github.com/tyler274/PhiLia093"
 documentation = "https://docs.rs/philia093"
 readme = "README.md"
