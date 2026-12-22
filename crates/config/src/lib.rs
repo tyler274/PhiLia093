@@ -26,6 +26,8 @@ pub mod generators;
 pub mod menu_theme;
 pub mod phases;
 pub mod security;
+#[allow(unexpected_cfgs)]
+pub mod uki_dtbo;
 pub mod zfs;
 
 /// This is the latest version of the sprout configuration format.

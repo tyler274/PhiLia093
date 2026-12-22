@@ -13,6 +13,10 @@ pub use eficore_abi::allocator;
 /// Installing a devicetree for the image that is started.
 pub mod devicetree;
 
+/// Pure-safe Flattened DeviceTree overlay (`.dtbo`) validator and applier.
+#[allow(unexpected_cfgs)]
+pub mod dtbo;
+
 /// Safe RAII wrappers for UEFI timer events and bounded event waiting (implemented in `eficore-abi`).
 pub use eficore_abi::events;
 
@@ -58,6 +62,10 @@ pub mod shim;
 
 /// String utilities.
 pub mod strings;
+
+/// Pure-safe HTTP/HTTPS UKI loader URL validation, framing, and verification.
+#[allow(unexpected_cfgs)]
+pub mod uki_url;
 
 /// Implements support for the bootloader interface specification.
 pub mod bootloader_interface;
