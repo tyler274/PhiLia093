@@ -284,6 +284,10 @@ name = "philia093-menu-core"
 version = "0.0.31"
 
 [[package]]
+name = "philia093-multiboot2"
+version = "0.0.31"
+
+[[package]]
 name = "philia093-parsing"
 version = "0.0.31"
 dependencies = [

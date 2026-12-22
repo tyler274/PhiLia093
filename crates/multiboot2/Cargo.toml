@@ -1,0 +1,16 @@
+[package]
+name = "philia093-multiboot2"
+description = "Pure-safe no_std Multiboot2 header parser and boot information tag builder for PhiLia093"
+license = "MIT OR Apache-2.0"
+version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+readme = "README.md"
+keywords = ["multiboot2", "bootloader", "uefi", "no-std", "kani"]
+categories = ["os", "no-std", "embedded"]
+
+[dependencies]
+
+[lints]
+workspace = true
