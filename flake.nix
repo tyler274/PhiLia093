@@ -176,6 +176,7 @@
             {
               packages = with pkgs; [
                 dosfstools
+                lean4
                 mtools
                 openssl
                 parted
