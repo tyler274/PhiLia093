@@ -105,7 +105,7 @@ We recommend running Sprout without Secure Boot for development, and with Secure
 
 ### Roadmap
 
-- [ ] [Full-featured boot menu](https://github.com/edera-dev/sprout/issues/1)
+- [x] [Full-featured boot menu](https://github.com/edera-dev/sprout/issues/1)
 - [ ] Network boot of unified kernel images (`uki-url`) and devicetree overlays
 - [ ] A random seed for the Linux kernel
 - [ ] [multiboot2 support](https://github.com/edera-dev/sprout/issues/7)
