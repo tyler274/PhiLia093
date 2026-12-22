@@ -21,7 +21,7 @@ Please note that Windows Explorer will not let you see the drive letter `X:` whe
 You will need to use the command prompt or PowerShell to access the ESP.
 Standard editors can, however, be used to edit files on the ESP.
 
-Download the latest sprout.efi release from the [GitHub releases page](https://github.com/edera-dev/sprout/releases).
+Download the latest sprout.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
 For x86_64 systems, download the `sprout-x86_64.efi` file, and for ARM systems, download the `sprout-aarch64.efi` file.
 Copy the downloaded file to `X:\EFI\BOOT\sprout.efi` on your EFI System Partition.
 

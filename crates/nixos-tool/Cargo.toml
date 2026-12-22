@@ -4,7 +4,7 @@ version = "0.0.31"
 edition = "2024"
 license = "Apache-2.0"
 homepage = "https://sprout.edera.dev"
-repository = "https://github.com/edera-dev/sprout"
+repository = "https://github.com/tyler274/PhiLia093"
 description = "Declarative NixOS installer, UKI builder, and Secure Boot signer for Sprout"
 publish = false
 
