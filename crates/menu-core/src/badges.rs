@@ -103,7 +103,7 @@ pub fn classify_badges(input: BadgeInput<'_>) -> Vec<EntryBadge> {
         out.push(EntryBadge::new(BadgeKind::Diag, "DIAG"));
     } else if contains("recovery") || contains("rescue") || contains("debug") {
         out.push(EntryBadge::new(BadgeKind::Recovery, "REC"));
-    } else if contains("elysia") || contains("moss") {
+    } else if contains("elysia") {
         out.push(EntryBadge::new(BadgeKind::Elysia, "ELYSIA"));
     } else if contains("nixos") {
         out.push(EntryBadge::new(BadgeKind::NixOs, "NIXOS"));

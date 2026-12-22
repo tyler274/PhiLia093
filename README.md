@@ -23,7 +23,7 @@
 
 PhiLia093 is a programmable UEFI Secure Bootloader written in Rust (supporting Boot-on-ZFS).
 
-Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Legacy repos `tyler274/sprout` and `tyler274/moss-kernel` are archived read-only; active repositories are `tyler274/PhiLia093` and `tyler274/Elysia`.)*
+Derived from [Edera's Sprout](https://github.com/edera-dev/sprout), it preserves Edera's Apache-2.0 license and copyright notice ([NOTICE](NOTICE)). The emblem faithfully depicts Elysia's **Hi♪ Love Elf♥** motif holding a dawn crystal key (*Honkai Impact 3rd* fan-inspired artwork, not official HoYoverse assets). The original Edera Sprout logos in `assets/` are unchanged. *(Active sibling kernel repository: `tyler274/Elysia`.)*
 
 The name "Sprout" is derived from our company name "Edera" which means "ivy."
 Given that Sprout is the first thing intended to start on an Edera system, the name was apt.

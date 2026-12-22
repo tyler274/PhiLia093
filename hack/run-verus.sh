@@ -2,7 +2,7 @@
 # Run unbounded Verus SMT proofs under formal/verus/*.rs.
 #
 # Uses VERUS_BIN if set, otherwise looks up the cached Verus binary under
-# ${VERUS_CACHE_DIR:-${HOME}/.cache/moss-verus}/0.2026.12.13.c2ee748/verus-x86-linux/verus,
+# ${VERUS_CACHE_DIR:-${HOME}/.cache/elysia-verus}/0.2026.12.13.c2ee748/verus-x86-linux/verus,
 # downloading and SHA-256-verifying the pinned release archive if absent.
 # Explicitly sets RUSTUP_TOOLCHAIN=1.100.1-x86_64-unknown-linux-gnu (overridable
 # via VERUS_RUSTUP_TOOLCHAIN) so Verus runs with its matching rustc even when
@@ -16,7 +16,7 @@ VERUS_URL="https://github.com/verus-lang/verus/releases/download/${VERUS_TAG}/${
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERUS_DIR="${ROOT_DIR}/formal/verus"
-CACHE_DIR="${VERUS_CACHE_DIR:-${HOME}/.cache/moss-verus}"
+CACHE_DIR="${VERUS_CACHE_DIR:-${HOME}/.cache/elysia-verus}"
 INSTALL_DIR="${CACHE_DIR}/0.2026.12.13.c2ee748"
 VERUS_BIN="${VERUS_BIN:-${INSTALL_DIR}/verus-x86-linux/verus}"
 VERUS_RUSTUP_TOOLCHAIN="${VERUS_RUSTUP_TOOLCHAIN:-1.100.1-x86_64-unknown-linux-gnu}"

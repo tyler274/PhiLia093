@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # End-to-end headless OVMF (Secure Boot) + swtpm verification for Beyond-Lanzaboote features:
-#   1. Multi-kernel signed profiles (NixOS Linux UKIs + Moss EFI profile + rescue profile) in one
+#   1. Multi-kernel signed profiles (NixOS Linux UKIs + Elysia EFI profile + rescue profile) in one
 #      unified sprout.toml + BLS layout, with signed loadable EFI driver execution and live TPM2
 #      PCR 5 & PCR 7 invariance across a generation upgrade (gen 2 -> gen 3).
-#   2. Signed Moss profile selection verifying load options + exact PCR 12 event-log digest.
+#   2. Signed Elysia profile selection verifying load options + exact PCR 12 event-log digest.
 #   3. Live systemd-bless-boot (`+tries-done`) 1-try failing generation automatic fallback to the
 #      known-good generation in a single QEMU reboot cycle, verifying on-disk `+0-1.efi` rename
 #      and live PCR 5 & PCR 7 invariance.
@@ -308,12 +308,12 @@ cat >"${MANIFEST_G2}" <<EOF
   ],
   "extra_profiles": [
     {
-      "id": "moss",
-      "kind": "moss",
-      "title": "Moss Kernel (x86_64)",
-      "sort_key": "moss",
+      "id": "elysia",
+      "kind": "elysia",
+      "title": "Elysia Kernel (x86_64)",
+      "sort_key": "elysia",
       "efi_binary": "${PAYLOAD_EFI}",
-      "options": ["console=ttyS0", "moss.selftest=1"]
+      "options": ["console=ttyS0", "elysia.selftest=1"]
     },
     {
       "id": "rescue",
@@ -389,12 +389,12 @@ cat >"${MANIFEST_G3}" <<EOF
   ],
   "extra_profiles": [
     {
-      "id": "moss",
-      "kind": "moss",
-      "title": "Moss Kernel (x86_64)",
-      "sort_key": "moss",
+      "id": "elysia",
+      "kind": "elysia",
+      "title": "Elysia Kernel (x86_64)",
+      "sort_key": "elysia",
       "efi_binary": "${PAYLOAD_EFI}",
-      "options": ["console=ttyS0", "moss.selftest=1"]
+      "options": ["console=ttyS0", "elysia.selftest=1"]
     },
     {
       "id": "rescue",
@@ -444,18 +444,18 @@ fi
 echo "  PASS: Case 1 (signed driver + multi-kernel layout + invariant PCR 5=${PCR5_G3:0:16}... & PCR 7=${PCR7_G3:0:16}...)"
 
 # ==============================================================================
-# Case 2: Select signed Moss extra profile and verify PCR 12 load-options digest
+# Case 2: Select signed Elysia extra profile and verify PCR 12 load-options digest
 # ==============================================================================
-echo "[case 2] signed Moss profile selection + PCR 12 chainload options measurement"
-ESP_MOSS="${WORKDIR}/esp-moss"
-mkdir -p "${ESP_MOSS}"
-MANIFEST_MOSS="${WORKDIR}/manifest-moss.json"
-cat >"${MANIFEST_MOSS}" <<EOF
+echo "[case 2] signed Elysia profile selection + PCR 12 chainload options measurement"
+ESP_ELYSIA="${WORKDIR}/esp-elysia"
+mkdir -p "${ESP_ELYSIA}"
+MANIFEST_ELYSIA="${WORKDIR}/manifest-elysia.json"
+cat >"${MANIFEST_ELYSIA}" <<EOF
 {
   "arch": "x86_64",
   "can_touch_efi_variables": false,
   "timeout": 0,
-  "default_entry": "profile-moss",
+  "default_entry": "profile-elysia",
   "generations": [
     {
       "id": 2,
@@ -467,35 +467,35 @@ cat >"${MANIFEST_MOSS}" <<EOF
   ],
   "extra_profiles": [
     {
-      "id": "moss",
-      "kind": "moss",
-      "title": "Moss Kernel (x86_64)",
-      "sort_key": "moss",
+      "id": "elysia",
+      "kind": "elysia",
+      "title": "Elysia Kernel (x86_64)",
+      "sort_key": "elysia",
       "efi_binary": "${PAYLOAD_EFI}",
-      "options": ["console=ttyS0", "moss.selftest=1"]
+      "options": ["console=ttyS0", "elysia.selftest=1"]
     }
   ]
 }
 EOF
 
 "${TOOL_BIN}" install \
-	--esp "${ESP_MOSS}" \
+	--esp "${ESP_ELYSIA}" \
 	--pki "${PKI_DIR}" \
 	--sprout-efi "${SPROUT_EFI}" \
-	--config "${MANIFEST_MOSS}" \
+	--config "${MANIFEST_ELYSIA}" \
 	--no-efibootmgr
 
-pack_esp_image "${ESP_MOSS}" "${WORKDIR}/esp-moss.img"
-run_qemu_case "moss" "${WORKDIR}/esp-moss.img" 1
-LOG_MOSS="${LAST_SERIAL_LOG}"
+pack_esp_image "${ESP_ELYSIA}" "${WORKDIR}/esp-elysia.img"
+run_qemu_case "elysia" "${WORKDIR}/esp-elysia.img" 1
+LOG_ELYSIA="${LAST_SERIAL_LOG}"
 
-MOSS_OPTS_SHA256="$(printf '%s' 'console=ttyS0 moss.selftest=1' | sha256sum | awk '{print $1}')"
-assert_grep "SPROUT_TEST_PAYLOAD_OK" "${LOG_MOSS}" "signed Moss profile booted"
-assert_grep "SB_ENFORCING=1" "${LOG_MOSS}" "Secure Boot enforcing on Moss profile"
-assert_grep "BLI_ENTRY_SELECTED=profile-moss" "${LOG_MOSS}" "Moss profile selected"
-assert_grep "LOAD_OPTIONS=console=ttyS0 moss\.selftest=1" "${LOG_MOSS}" "Moss load options passed"
-assert_grep "TCG2_EVENT pcr=12 alg=sha256 digest=${MOSS_OPTS_SHA256} desc=sprout: chainload options" "${LOG_MOSS}" "PCR 12 exact digest for Moss load options"
-echo "  PASS: Case 2 (signed Moss profile booted with exact PCR 12 event-log digest)"
+ELYSIA_OPTS_SHA256="$(printf '%s' 'console=ttyS0 elysia.selftest=1' | sha256sum | awk '{print $1}')"
+assert_grep "SPROUT_TEST_PAYLOAD_OK" "${LOG_ELYSIA}" "signed Elysia profile booted"
+assert_grep "SB_ENFORCING=1" "${LOG_ELYSIA}" "Secure Boot enforcing on Elysia profile"
+assert_grep "BLI_ENTRY_SELECTED=profile-elysia" "${LOG_ELYSIA}" "Elysia profile selected"
+assert_grep "LOAD_OPTIONS=console=ttyS0 elysia\.selftest=1" "${LOG_ELYSIA}" "Elysia load options passed"
+assert_grep "TCG2_EVENT pcr=12 alg=sha256 digest=${ELYSIA_OPTS_SHA256} desc=sprout: chainload options" "${LOG_ELYSIA}" "PCR 12 exact digest for Elysia load options"
+echo "  PASS: Case 2 (signed Elysia profile booted with exact PCR 12 event-log digest)"
 
 # ==============================================================================
 # Case 3: Live systemd-bless-boot (`+tries-done`) 1-try failing generation

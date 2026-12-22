@@ -303,11 +303,11 @@ mod tests {
             }],
             generations,
             extra_profiles: vec![ExtraProfileSpec {
-                id: "moss".into(),
-                kind: ProfileKind::Moss,
-                title: "Moss Kernel (x86_64)".into(),
-                sort_key: Some("moss".into()),
-                efi_binary: Some(PathBuf::from("/moss/moss.efi")),
+                id: "elysia".into(),
+                kind: ProfileKind::Elysia,
+                title: "Elysia Kernel (x86_64)".into(),
+                sort_key: Some("elysia".into()),
+                efi_binary: Some(PathBuf::from("/elysia/elysia.efi")),
                 kernel: None,
                 options: vec!["console=ttyS0".into()],
                 initrd: None,
@@ -355,12 +355,12 @@ mod tests {
             Some("\\EFI\\sprout\\drivers\\ext4.efi")
         );
         assert_eq!(
-            parsed["actions"]["profile-moss"]["chainload"]["path"].as_str(),
-            Some("\\EFI\\sprout\\profiles\\sprout-profile-moss.efi")
+            parsed["actions"]["profile-elysia"]["chainload"]["path"].as_str(),
+            Some("\\EFI\\sprout\\profiles\\sprout-profile-elysia.efi")
         );
         assert_eq!(
-            parsed["entries"]["profile-moss"]["title"].as_str(),
-            Some("Moss Kernel (x86_64)")
+            parsed["entries"]["profile-elysia"]["title"].as_str(),
+            Some("Elysia Kernel (x86_64)")
         );
     }
 
@@ -411,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn multi_kernel_linux_moss_rescue_ordering_and_bls_dedup() {
+    fn multi_kernel_linux_elysia_rescue_ordering_and_bls_dedup() {
         let gen42 = make_gen(42, true);
         let mut manifest = base_manifest(vec![gen42.clone()]);
 
@@ -424,7 +424,12 @@ mod tests {
         linux_static.initrd = Some(PathBuf::from("/boot/linux.initrd"));
         linux_static.devicetree = Some(PathBuf::from("/boot/board.dtb"));
 
-        let moss = make_extra_profile("moss", ProfileKind::Moss, "Moss Kernel", Some("02-moss"));
+        let elysia = make_extra_profile(
+            "elysia",
+            ProfileKind::Elysia,
+            "Elysia Kernel",
+            Some("02-elysia"),
+        );
 
         let mut rescue_uki = make_extra_profile(
             "rescue",
@@ -437,7 +442,7 @@ mod tests {
         rescue_uki.initrd = Some(PathBuf::from("/boot/rescue.initrd"));
         rescue_uki.uki_stub = Some(PathBuf::from("/boot/linuxx64.efi.stub"));
 
-        manifest.extra_profiles = vec![linux_static, moss, rescue_uki];
+        manifest.extra_profiles = vec![linux_static, elysia, rescue_uki];
 
         let rendered = render_sprout_toml(&manifest, &[&gen42]).unwrap();
         let parsed: Value = toml::from_str(&rendered).unwrap();
@@ -447,8 +452,8 @@ mod tests {
             Some("01-linux")
         );
         assert_eq!(
-            parsed["entries"]["profile-moss"]["sort-key"].as_str(),
-            Some("02-moss")
+            parsed["entries"]["profile-elysia"]["sort-key"].as_str(),
+            Some("02-elysia")
         );
         assert_eq!(
             parsed["entries"]["profile-rescue"]["sort-key"].as_str(),
@@ -477,8 +482,8 @@ mod tests {
         assert!(parsed_bls["entries"].get("profile-linux").is_none());
         assert!(parsed_bls["actions"].get("profile-linux").is_none());
         assert_eq!(
-            parsed_bls["entries"]["profile-moss"]["sort-key"].as_str(),
-            Some("02-moss")
+            parsed_bls["entries"]["profile-elysia"]["sort-key"].as_str(),
+            Some("02-elysia")
         );
         assert_eq!(
             parsed_bls["entries"]["profile-rescue"]["sort-key"].as_str(),
@@ -498,7 +503,12 @@ mod tests {
             "Linux UKI",
             Some("01-linux"),
         );
-        let moss = make_extra_profile("moss", ProfileKind::Moss, "Moss Kernel", Some("02-moss"));
+        let elysia = make_extra_profile(
+            "elysia",
+            ProfileKind::Elysia,
+            "Elysia Kernel",
+            Some("02-elysia"),
+        );
         let rescue = make_extra_profile(
             "rescue",
             ProfileKind::Rescue,
@@ -506,14 +516,14 @@ mod tests {
             Some("zzz-rescue"),
         );
 
-        // Explicit default_entry targeting Moss stays invariant across NixOS upgrades.
+        // Explicit default_entry targeting Elysia stays invariant across NixOS upgrades.
         let mut m_v1 = base_manifest(vec![gen42.clone()]);
-        m_v1.extra_profiles = vec![linux.clone(), moss.clone(), rescue.clone()];
-        m_v1.default_entry = Some("profile-moss".into());
+        m_v1.extra_profiles = vec![linux.clone(), elysia.clone(), rescue.clone()];
+        m_v1.default_entry = Some("profile-elysia".into());
 
         let mut m_v2 = base_manifest(vec![gen42_old.clone(), gen43.clone()]);
-        m_v2.extra_profiles = vec![linux.clone(), moss.clone(), rescue.clone()];
-        m_v2.default_entry = Some("profile-moss".into());
+        m_v2.extra_profiles = vec![linux.clone(), elysia.clone(), rescue.clone()];
+        m_v2.default_entry = Some("profile-elysia".into());
 
         let toml_v1 = render_sprout_toml(&m_v1, &[&gen42]).unwrap();
         let toml_v2 = render_sprout_toml(&m_v2, &[&gen43, &gen42_old]).unwrap();
@@ -526,15 +536,15 @@ mod tests {
         let parsed: Value = toml::from_str(&toml_v2).unwrap();
         assert_eq!(
             parsed["options"]["default-entry"].as_str(),
-            Some("profile-moss")
+            Some("profile-elysia")
         );
         assert!(
-            render_loader_conf(&m_v2, &[&gen43, &gen42_old]).contains("default profile-moss\n")
+            render_loader_conf(&m_v2, &[&gen43, &gen42_old]).contains("default profile-elysia\n")
         );
 
         // Empty generations with explicit rescue default works cleanly.
         let mut m_empty_rescue = base_manifest(vec![]);
-        m_empty_rescue.extra_profiles = vec![linux.clone(), moss.clone(), rescue.clone()];
+        m_empty_rescue.extra_profiles = vec![linux.clone(), elysia.clone(), rescue.clone()];
         m_empty_rescue.default_entry = Some("profile-rescue".into());
         let rescue_toml = render_sprout_toml(&m_empty_rescue, &[]).unwrap();
         let rescue_parsed: Value = toml::from_str(&rescue_toml).unwrap();
@@ -554,7 +564,7 @@ mod tests {
         // stable_pcr5 = false with generations + extra profiles pins the exact current generation.
         let mut m_no_pcr5 = base_manifest(vec![gen42.clone()]);
         m_no_pcr5.tpm2.stable_pcr5 = false;
-        m_no_pcr5.extra_profiles = vec![linux, moss, rescue];
+        m_no_pcr5.extra_profiles = vec![linux, elysia, rescue];
         let no_pcr5_toml = render_sprout_toml(&m_no_pcr5, &[&gen42]).unwrap();
         let no_pcr5_parsed: Value = toml::from_str(&no_pcr5_toml).unwrap();
         assert_eq!(

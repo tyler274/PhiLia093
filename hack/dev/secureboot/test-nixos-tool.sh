@@ -194,9 +194,9 @@ cat >"${MANIFEST_V1}" <<EOF
   ],
   "extra_profiles": [
     {
-      "id": "moss",
-      "title": "Moss Kernel (x86_64)",
-      "sort_key": "moss",
+      "id": "elysia",
+      "title": "Elysia Kernel (x86_64)",
+      "sort_key": "elysia",
       "efi_binary": "${PAYLOAD_EFI}",
       "options": ["console=ttyS0"]
     }
@@ -204,7 +204,7 @@ cat >"${MANIFEST_V1}" <<EOF
 }
 EOF
 
-echo "[install 1] installing gens 1+2 and moss extra profile"
+echo "[install 1] installing gens 1+2 and elysia extra profile"
 "${NIXOS_TOOL_BIN}" install \
 	--esp "${ESP_DIR}" \
 	--pki "${PKI_DIR}" \
@@ -245,9 +245,9 @@ cat >"${MANIFEST_V2}" <<EOF
   ],
   "extra_profiles": [
     {
-      "id": "moss",
-      "title": "Moss Kernel (x86_64)",
-      "sort_key": "moss",
+      "id": "elysia",
+      "title": "Elysia Kernel (x86_64)",
+      "sort_key": "elysia",
       "efi_binary": "${PAYLOAD_EFI}",
       "options": ["console=ttyS0"]
     }
@@ -267,7 +267,7 @@ echo "[install 2] installing gen 3 (limit=2, booted=2 -> gen 1 pruned, foreign.e
 [ ! -e "${ESP_DIR}/EFI/Linux/nixos-generation-1.efi" ] || die "gen 1 should have been garbage-collected"
 [ -f "${ESP_DIR}/EFI/Linux/nixos-generation-2.efi" ] || die "booted gen 2 must be preserved"
 [ -f "${ESP_DIR}/EFI/Linux/nixos-generation-3.efi" ] || die "current gen 3 must be installed"
-[ -f "${ESP_DIR}/EFI/sprout/profiles/sprout-profile-moss.efi" ] || die "moss extra profile must be installed"
+[ -f "${ESP_DIR}/EFI/sprout/profiles/sprout-profile-elysia.efi" ] || die "elysia extra profile must be installed"
 [ -f "${ESP_DIR}/EFI/Linux/foreign.efi" ] || die "foreign ESP file must never be deleted"
 
 echo "[verify] running philia093-nixos-tool verify"
