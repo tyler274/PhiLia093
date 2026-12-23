@@ -1,0 +1,78 @@
+# Proof-to-code manifest for PhiLia093 (DAB-772).
+# Verified by scripts/check-proof-drift.py in CI.
+# binding values: "direct" | "extracted" | "model-bound"
+
+[ratchet]
+max_unbound_proofs = 0
+max_orphan_crates = 0
+
+[[entry]]
+proof = "formal/verus/firmware_resilience_invariants.rs"
+targets = ["crates/boot/src/firmware_resilience.rs"]
+symbols = ["BootFaultKind", "BootMediaKind"]
+constants = { MAX_RETRY_BUDGET = 8 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/linux_direct_boot_invariants.rs"
+targets = ["crates/boot/src/linux_direct.rs"]
+symbols = ["ARM64_HEADER_LEN", "ARM64_IMAGE_MAGIC"]
+constants = { ARM64_LOAD_ALIGNMENT = 2097152, X86_SETUP_SECTOR_SIZE = 512 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/memtest_invariants.rs"
+targets = ["crates/memtest-core/src/planner.rs"]
+symbols = ["DEFAULT_ALIGNMENT", "DEFAULT_LOW_FLOOR"]
+constants = { DEFAULT_LOW_FLOOR = 1048576, DEFAULT_MARGIN_BYTES = 65536, PAGE_SIZE = 4096 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/multiboot2_invariants.rs"
+targets = ["crates/multiboot2/src/lib.rs"]
+symbols = ["align_up_8"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/philia093_boot_invariants.rs"
+targets = ["crates/bls/src/lib.rs", "crates/boot/src/lib.rs"]
+symbols = ["BootCounter", "is_bad"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/random_seed_invariants.rs"
+targets = ["crates/eficore/src/random_seed.rs"]
+symbols = ["InstalledRandomSeed", "LINUX_EFI_RANDOM_SEED_TABLE_GUID"]
+constants = { MIN_DISTINCT_BYTES = 4, STUCK_WORD_BYTES = 8 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/tuf_riscv_dt_invariants.rs"
+targets = ["crates/bls/src/tuf_metadata.rs", "crates/bls/src/ofw_dt.rs"]
+symbols = ["MAX_ENVELOPE_SIGS", "MAX_ROLE_KEYS"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/uki_url_dtbo_invariants.rs"
+targets = ["crates/eficore/src/uki_url.rs", "crates/eficore/src/dtbo.rs"]
+symbols = ["ranges_overlap"]
+constants = { MAX_VALID_PHANDLE = 4294967294 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/lean/BootOrder.lean"
+targets = ["crates/bls/src/lib.rs"]
+symbols = ["ASCII_DIGITS", "BlsEntry"]
+binding = "extracted"
+
+[[entry]]
+proof = "formal/lean/EfiPath.lean"
+targets = ["crates/eficore/src/path.rs"]
+symbols = ["ResolvedPath", "device_path_root"]
+binding = "extracted"
+
+[[entry]]
+proof = "formal/lean/MemtestRanges.lean"
+targets = ["crates/memtest-core/src/planner.rs"]
+symbols = ["overlaps"]
+binding = "extracted"
