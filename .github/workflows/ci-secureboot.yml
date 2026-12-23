@@ -156,3 +156,6 @@ jobs:
 
     - name: verify philia093-nixos-tool proofs
       run: cargo kani --manifest-path crates/nixos-tool/Cargo.toml
+
+    - name: check proof-to-code manifest and drift
+      run: python3 -W error -B scripts/test_check_proof_drift.py -v && python3 -W error -B scripts/check-proof-drift.py
