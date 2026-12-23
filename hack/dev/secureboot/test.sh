@@ -424,7 +424,7 @@ assert_grep "SPROUT_TEST_PAYLOAD_OK" "${SERIAL_LOG}" "signed UKI payload complet
 assert_grep "SB_ENABLED=1" "${SERIAL_LOG}" "SecureBoot=1"
 assert_grep "SB_SETUP_MODE=0" "${SERIAL_LOG}" "SetupMode=0"
 assert_grep "SB_ENFORCING=1" "${SERIAL_LOG}" "SecureBoot enforcing=1"
-assert_grep "BLI_LOADER_INFO=Sprout " "${SERIAL_LOG}" "Boot Loader Interface LoaderInfo set"
+assert_grep "BLI_LOADER_INFO=PhiLia093 " "${SERIAL_LOG}" "Boot Loader Interface LoaderInfo set"
 assert_grep "BLI_ENTRY_SELECTED=test-uki" "${SERIAL_LOG}" "Boot Loader Interface LoaderEntrySelected set"
 assert_grep "LOAD_OPTIONS=sprout\.test=positive audit=1" "${SERIAL_LOG}" "chainload options passed to UKI"
 assert_grep "TPM2_PRESENT=1" "${SERIAL_LOG}" "virtual TPM2 detected"

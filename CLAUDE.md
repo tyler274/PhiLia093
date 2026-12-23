@@ -1,6 +1,6 @@
-# PhiLia093 (fork of Edera Sprout)
+# PhiLia093
 
-Sprout is a programmable UEFI bootloader written in Rust, for `x86_64` and `aarch64`. It is a `no_std` workspace
+PhiLia093 is a programmable UEFI bootloader written in Rust, for `x86_64` and `aarch64`. It is a `no_std` workspace
 built for the `*-unknown-uefi` targets, so it cannot be run or tested like a normal binary.
 See [README.md](README.md) for features and [docs/config.md](docs/config.md) for the configuration format.
 After changing configuration, run the `update-config-docs` skill to keep docs/config.md accurate.
@@ -10,7 +10,7 @@ After changing configuration, run the `update-config-docs` skill to keep docs/co
 - `crates/boot`: the bootloader entrypoint (`philia093-boot`).
 - `crates/bls`: Boot Loader Specification parsing and sorting.
 - `crates/build`: build logic.
-- `crates/config`: serialization structures for the Sprout configuration file.
+- `crates/config`: serialization structures for the PhiLia093 configuration file.
 - `crates/eficore`: core EFI helpers.
 - `crates/parsing`: value stamping and other parsing helpers.
 - `hack/`: build and dev scripts; `hack/dev` boots QEMU, `hack/dev/run` drives it headless.
@@ -52,7 +52,7 @@ Run QEMU from `nix develop`, which provides QEMU and sets `OVMF_CODE_PATH`/`OVMF
   for example `fix(boot): count tries without using them`. Types in use are `feat`, `fix` and `docs`, and
   scopes are usually a crate name such as `boot`, `bls` or `eficore`, or `ci`, `hack` and `readme`.
 - PR titles are also conventional commits, because PRs are squashed. The only exception is a release PR,
-  which is titled `sprout: version x.y.z`.
+  which is titled `philia093: version x.y.z`.
 - Keep PR descriptions short prose.
 
 ## Releasing

@@ -22,7 +22,7 @@ resolver = "3"
 
 [workspace.package]
 license = "Apache-2.0"
-version = "0.0.31"
+version = "0.0.32"
 homepage = "https://github.com/tyler274/PhiLia093"
 repository = "https://github.com/tyler274/PhiLia093"
 edition = "2024"

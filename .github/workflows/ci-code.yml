@@ -148,4 +148,4 @@ jobs:
         persist-credentials: false
 
     - name: check zero residual legacy naming
-      run: ./hack/check-no-moss-refs.sh
+      run: ./scripts/check-no-stale-brand-refs.sh --self-test && ./scripts/check-no-stale-brand-refs.sh

@@ -114,7 +114,7 @@
             uefiTarget = "aarch64-unknown-uefi";
             efiArch = "aarch64";
           };
-          # Backward-compatibility alias for consumers referencing sprout-efi.
+          # deprecated alias: backward-compatibility alias for consumers referencing sprout-efi.
           sprout-efi = self.packages.${system}.philia093-efi;
           philia093-nixos-tool = pkgs.rustPlatform.buildRustPackage {
             pname = "philia093-nixos-tool";
@@ -127,7 +127,7 @@
               license = pkgs.lib.licenses.asl20;
             };
           };
-          # Backward-compatibility alias for consumers referencing sprout-nixos-tool.
+          # deprecated alias: backward-compatibility alias for consumers referencing sprout-nixos-tool.
           sprout-nixos-tool = self.packages.${system}.philia093-nixos-tool;
           default = self.packages.${system}.philia093-nixos-tool;
         }
@@ -149,7 +149,7 @@
               lib.mkDefault
                 self.packages.${pkgs.stdenv.hostPlatform.system}.philia093-nixos-tool;
           };
-        # Backward-compatibility alias forwarding boot.sprout -> boot.philia093.
+        # deprecated alias: backward-compatibility alias forwarding boot.sprout -> boot.philia093.
         sprout =
           {
             lib,

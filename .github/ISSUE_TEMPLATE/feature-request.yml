@@ -23,5 +23,5 @@ body:
     label: Code of Conduct
     description: By submitting this report, you agree to follow our [Code of Conduct](https://github.com/edera-dev/sprout/blob/main/CODE_OF_CONDUCT.md).
     options:
-    - label: I agree to follow the Sprout Code of Conduct.
+    - label: I agree to follow the PhiLia093 Code of Conduct.
       required: true

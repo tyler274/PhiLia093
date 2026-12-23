@@ -1,4 +1,4 @@
-//! Bootloader identity and handoff contract types for PhiLia093 (evolution of Sprout).
+//! Bootloader identity and handoff contract types for PhiLia093.
 //!
 //! Pure `no_std`, zero-dependency, `#![forbid(unsafe_code)]` definitions shared between
 //! the UEFI bootloader, installer tooling, and downstream kernels.
