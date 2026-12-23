@@ -1,6 +1,6 @@
-# Releasing Sprout
+# Releasing PhiLia093
 
-This describes how a maintainer cuts a release of Sprout. A release is a signed tag plus a GitHub release
+This describes how a maintainer cuts a release of PhiLia093. A release is a signed tag plus a GitHub release
 that holds the built EFI binaries and their attestations.
 
 The release is built and published by the `release` workflow, so the release is never visible
@@ -11,9 +11,9 @@ until its artifacts are attached.
 1. Bump `version` in the `[workspace.package]` section of `Cargo.toml` to the new version, then run
    `./hack/assemble.sh` to update `Cargo.lock`.
 
-2. Open a pull request with the result. The commit and the PR title are `sprout: version x.y.z`, which is the
+2. Open a pull request with the result. The commit and the PR title are `philia093: version x.y.z`, which is the
    one place we do not use a conventional commit. Once squashed, the commit on `main` is
-   `sprout: version x.y.z (#PR_NUMBER)`.
+   `philia093: version x.y.z (#PR_NUMBER)`.
 
 3. Once the PR has merged, create a signed tag on the merged commit. The tag message is just the tag name.
 

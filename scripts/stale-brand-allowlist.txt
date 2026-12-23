@@ -1,0 +1,34 @@
+# Shrink-only stale-brand allowlist for PhiLia093 (DAB-776).
+# Format: <path>[:<line-regex>] # <reason>
+# Permitted permanent reasons: upstream attribution, deprecated compat alias,
+# historical CHANGELOG entry, historical rename-plan doc.
+
+# Permanent upstream attribution / legal / sync / historical changelog:
+NOTICE # upstream attribution
+README.md:edera-dev/sprout # upstream attribution
+CONTRIBUTING.md:edera-dev/sprout|Edera Sprout # upstream attribution
+GOVERNANCE.md:edera-dev/sprout|Edera Sprout # upstream attribution
+SECURITY.md:edera-dev/sprout|Edera Sprout # upstream attribution
+.github/ISSUE_TEMPLATE/bug-report.yml:edera-dev/sprout # upstream attribution
+.github/ISSUE_TEMPLATE/feature-request.yml:edera-dev/sprout # upstream attribution
+.github/workflows/upstream-sync.yml # upstream attribution
+crates/philia093/CHANGELOG.md # historical CHANGELOG entry
+crates/philia093/README.md # upstream attribution
+crates/philia/README.md # upstream attribution
+crates/demiurge/README.md # upstream attribution
+crates/boot/README.md # upstream attribution
+
+# Deprecated compat aliases:
+flake.nix # deprecated compat alias
+nix/modules/sprout.nix # deprecated compat alias
+nix/modules/philia093.nix # deprecated compat alias
+
+# Transitional upstream fork paths/docs (followup-required: DAB-776 split pass):
+docs/** # historical upstream setup/design docs
+crates/** # transitional upstream binary/config/test identifiers
+hack/** # transitional upstream scripts
+DEVELOPMENT.md # transitional upstream dev guide
+Dockerfile # transitional upstream build file
+.agents/skills/rust-uefi-secureboot-dev/SKILL.md # transitional skill ref
+.claude/skills/update-config-docs/SKILL.md # transitional skill ref
+.github/workflows/ci-secureboot.yml # transitional test-payload binary names

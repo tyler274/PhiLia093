@@ -14,7 +14,7 @@ use uefi_raw::table::runtime::VariableVendor;
 mod bitflags;
 
 /// The name and version of the bootloader to tell the system.
-const LOADER_NAME: &str = concat!("Sprout ", env!("CARGO_PKG_VERSION"));
+const LOADER_NAME: &str = concat!("PhiLia093 ", env!("CARGO_PKG_VERSION"));
 
 /// Represents the configured timeout for the bootloader interface.
 #[derive(Default)]
@@ -53,7 +53,7 @@ impl BootloaderInterface {
         "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
     )));
 
-    /// The feature we support in Sprout.
+    /// The features we support in PhiLia093.
     fn features() -> LoaderFeatures {
         LoaderFeatures::Xbootldr
             | LoaderFeatures::Tpm2ActivePcrBanks
@@ -71,17 +71,17 @@ impl BootloaderInterface {
             | LoaderFeatures::MultiProfileUki
     }
 
-    /// Tell the system that Sprout was initialized at the current time.
+    /// Tell the system that PhiLia093 was initialized at the current time.
     pub fn mark_init(timer: &PlatformTimer) -> Result<()> {
         Self::mark_time("LoaderTimeInitUSec", timer)
     }
 
-    /// Tell the system that Sprout is about to execute the boot entry.
+    /// Tell the system that PhiLia093 is about to execute the boot entry.
     pub fn mark_exec(timer: &PlatformTimer) -> Result<()> {
         Self::mark_time("LoaderTimeExecUSec", timer)
     }
 
-    /// Tell the system that Sprout is about to display the menu.
+    /// Tell the system that PhiLia093 is about to display the menu.
     pub fn mark_menu(timer: &PlatformTimer) -> Result<()> {
         Self::mark_time("LoaderTimeMenuUSec", timer)
     }
@@ -131,7 +131,7 @@ impl BootloaderInterface {
         )
     }
 
-    /// Tell the system what the partition GUID of the ESP Sprout was booted from is.
+    /// Tell the system what the partition GUID of the ESP PhiLia093 was booted from is.
     pub fn set_partition_guid(guid: &Guid) -> Result<()> {
         Self::VENDOR.set_cstr16(
             "LoaderDevicePartUUID",
