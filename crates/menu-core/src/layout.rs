@@ -3,6 +3,12 @@
 /// Glyph pixel width/height for the embedded 8x8 bitmap font.
 pub const GLYPH_SIZE: usize = 8;
 
+/// Maximum accepted framebuffer width or height in pixels.
+pub const MAX_FRAMEBUFFER_DIM: usize = 16_384;
+
+/// Maximum accepted boot-menu entry count for layout geometry computation.
+pub const MAX_MENU_ENTRIES: usize = 65_536;
+
 /// Spacing between header and main panel in character cells.
 pub const HEADER_GAP_CELLS: usize = 2;
 
@@ -64,6 +70,21 @@ pub const fn scroll_window(selected: usize, offset: usize, visible: usize, total
     if next > max_offset { max_offset } else { next }
 }
 
+/// Bounds-checked variant of [`scroll_window`] returning `None` on zero
+/// `visible`, zero `total`, or `offset >= total`.
+#[must_use]
+pub const fn checked_scroll_window(
+    selected: usize,
+    offset: usize,
+    visible: usize,
+    total: usize,
+) -> Option<usize> {
+    if visible == 0 || total == 0 || offset >= total {
+        return None;
+    }
+    Some(scroll_window(selected, offset, visible, total))
+}
+
 /// Computed pixel rectangles for one framebuffer resolution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LayoutMetrics {
@@ -103,6 +124,16 @@ pub struct LayoutMetrics {
     pub scrolls: bool,
 }
 
+/// Pure bounds predicate checked by [`LayoutMetrics::try_compute`].
+#[must_use]
+pub const fn is_valid_fb_request(width: usize, height: usize, entry_count: usize) -> bool {
+    width > 0
+        && width <= MAX_FRAMEBUFFER_DIM
+        && height > 0
+        && height <= MAX_FRAMEBUFFER_DIM
+        && entry_count <= MAX_MENU_ENTRIES
+}
+
 /// Parameters passed to [`LayoutMetrics::compute`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LayoutRequest {
@@ -127,6 +158,17 @@ pub struct LayoutRequest {
 }
 
 impl LayoutMetrics {
+    /// Bounds-checked variant of [`LayoutMetrics::compute`] rejecting zero or
+    /// oversized framebuffer dimensions and excessive entry counts.
+    #[must_use]
+    pub fn try_compute(req: LayoutRequest) -> Option<Self> {
+        let (width, height) = req.screen;
+        if !is_valid_fb_request(width, height, req.entry_count) {
+            return None;
+        }
+        Some(Self::compute(req))
+    }
+
     /// Calculates overflow-free layout metrics for `req`.
     #[must_use]
     pub fn compute(req: LayoutRequest) -> Self {
@@ -317,5 +359,50 @@ impl LayoutMetrics {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_compute_and_checked_scroll_enforce_bounds() {
+        let ok = LayoutRequest {
+            screen: (1920, 1080),
+            entry_count: 8,
+            longest_title_chars: 24,
+            title_len: 10,
+            logo_dims: (128, 128),
+            show_logo: true,
+            animate_logo: false,
+            scale_mode: MenuScaleMode::Auto,
+            extra_footer_rows: 1,
+        };
+        assert!(LayoutMetrics::try_compute(ok).is_some());
+        assert!(
+            LayoutMetrics::try_compute(LayoutRequest {
+                screen: (0, 1080),
+                ..ok
+            })
+            .is_none()
+        );
+        assert!(
+            LayoutMetrics::try_compute(LayoutRequest {
+                screen: (MAX_FRAMEBUFFER_DIM + 1, 1080),
+                ..ok
+            })
+            .is_none()
+        );
+        assert!(
+            LayoutMetrics::try_compute(LayoutRequest {
+                entry_count: MAX_MENU_ENTRIES + 1,
+                ..ok
+            })
+            .is_none()
+        );
+        assert_eq!(checked_scroll_window(0, 0, 0, 4), None);
+        assert_eq!(checked_scroll_window(0, 4, 2, 4), None);
+        assert_eq!(checked_scroll_window(3, 0, 2, 4), Some(2));
     }
 }

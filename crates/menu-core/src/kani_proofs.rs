@@ -218,3 +218,27 @@ fn rollback_submenu_navigation_stays_in_bounds() {
         assert_eq!(state.entries()[index].generation, generation);
     }
 }
+
+#[kani::proof]
+fn try_compute_and_checked_scroll_reject_invalid_geometry() {
+    use crate::{
+        MAX_FRAMEBUFFER_DIM, MAX_MENU_ENTRIES, checked_scroll_window, is_valid_fb_request,
+    };
+
+    let width: usize = kani::any();
+    let height: usize = kani::any();
+    let entries: usize = kani::any();
+    if is_valid_fb_request(width, height, entries) {
+        assert!(width > 0 && width <= MAX_FRAMEBUFFER_DIM);
+        assert!(height > 0 && height <= MAX_FRAMEBUFFER_DIM);
+        assert!(entries <= MAX_MENU_ENTRIES);
+    }
+    let sel: usize = kani::any();
+    let off: usize = kani::any();
+    let vis: usize = kani::any();
+    let total: usize = kani::any();
+    if let Some(next) = checked_scroll_window(sel, off, vis, total) {
+        assert!(vis > 0 && total > 0 && off < total);
+        assert!(next <= total.saturating_sub(vis));
+    }
+}
