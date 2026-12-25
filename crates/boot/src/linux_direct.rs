@@ -31,6 +31,8 @@ pub const ARM64_IMAGE_MAGIC: [u8; 4] = *b"ARM\x64";
 pub const ARM64_HEADER_LEN: usize = 64;
 /// Required 2 MiB load alignment for `arm64` `Image`.
 pub const ARM64_LOAD_ALIGNMENT: u64 = 0x0020_0000;
+/// Hardware page granularity enforced for handoff span overlap checks (`4 KiB`).
+pub const HANDOFF_PAGE_SIZE: u64 = 4096;
 
 /// Upstream Linux `LINUX_EFI_INITRD_MEDIA_GUID` (`5568e427-68fc-4f3d-ac74-ca555231cc68`)
 /// encoded in UEFI mixed-endian byte order.
@@ -87,6 +89,20 @@ impl PhysicalSpan {
     #[must_use]
     pub const fn overlaps(self, other: Self) -> bool {
         self.start < other.end && other.start < self.end
+    }
+
+    /// Returns `true` when `self` and `other` share any 4 KiB page (overflow-safe).
+    pub const fn page_overlaps(self, other: Self) -> Result<bool, DirectBootError> {
+        let mask = HANDOFF_PAGE_SIZE - 1;
+        let a_ps = self.start & !mask;
+        let Some(a_round) = self.end.checked_add(mask) else {
+            return Err(DirectBootError::OutOfBounds);
+        };
+        let b_ps = other.start & !mask;
+        let Some(b_round) = other.end.checked_add(mask) else {
+            return Err(DirectBootError::OutOfBounds);
+        };
+        Ok(a_ps < (b_round & !mask) && b_ps < (a_round & !mask))
     }
 }
 
@@ -320,6 +336,62 @@ pub fn build_arm64_boot_plan(
     Ok(plan)
 }
 
+/// Copies the protected-mode `x86_64` `bzImage` payload into `dst` and zeroes
+/// the trailing BSS bytes up to `hdr.init_size`, returning the staged byte count.
+pub fn stage_x86_bzimage_checked(
+    image: &[u8],
+    hdr: &X86BzImageHeader,
+    dst: &mut [u8],
+) -> Result<usize, DirectBootError> {
+    let mem_len = usize::try_from(hdr.init_size).map_err(|_| DirectBootError::OutOfBounds)?;
+    if mem_len == 0 || mem_len < hdr.payload_len || dst.len() < mem_len {
+        return Err(DirectBootError::OutOfBounds);
+    }
+    let payload_end = hdr
+        .payload_offset
+        .checked_add(hdr.payload_len)
+        .ok_or(DirectBootError::OutOfBounds)?;
+    let src = image
+        .get(hdr.payload_offset..payload_end)
+        .ok_or(DirectBootError::OutOfBounds)?;
+    dst[..hdr.payload_len].copy_from_slice(src);
+    dst[hdr.payload_len..mem_len].fill(0);
+    Ok(mem_len)
+}
+
+/// Copies an `arm64` `Image` into `dst` and zeroes the trailing BSS bytes up to
+/// `hdr.image_size`, returning the staged byte count.
+pub fn stage_arm64_image_checked(
+    image: &[u8],
+    hdr: &Arm64ImageHeader,
+    dst: &mut [u8],
+) -> Result<usize, DirectBootError> {
+    let mem_len = usize::try_from(hdr.image_size).map_err(|_| DirectBootError::OutOfBounds)?;
+    if mem_len == 0 || mem_len < image.len() || dst.len() < mem_len {
+        return Err(DirectBootError::OutOfBounds);
+    }
+    dst[..image.len()].copy_from_slice(image);
+    dst[image.len()..mem_len].fill(0);
+    Ok(mem_len)
+}
+
+/// Verifies that an optional slice of handoff spans are pairwise disjoint at
+/// 4 KiB page granularity.
+pub fn validate_spans_page_disjoint(spans: &[PhysicalSpan]) -> Result<(), DirectBootError> {
+    let mut i = 0usize;
+    while i < spans.len() {
+        let mut j = i + 1;
+        while j < spans.len() {
+            if spans[i].page_overlaps(spans[j])? {
+                return Err(DirectBootError::SpanOverlap);
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
 /// Return status for the `EFI_LOAD_FILE2_PROTOCOL` initrd handoff model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadFile2Status {
@@ -468,6 +540,15 @@ mod tests {
             build_x86_boot_plan(&hdr, 0x0100_0000, Some(overlap), None),
             Err(DirectBootError::SpanOverlap)
         );
+        // Same 4 KiB page collision caught by page-granularity validator.
+        let a = PhysicalSpan::from_start_len(0x0100_0000, 32).unwrap();
+        let b = PhysicalSpan::from_start_len(0x0100_0f00, 32).unwrap();
+        let c = PhysicalSpan::from_start_len(0x0100_1000, 32).unwrap();
+        assert_eq!(
+            validate_spans_page_disjoint(&[a, b]),
+            Err(DirectBootError::SpanOverlap)
+        );
+        assert!(validate_spans_page_disjoint(&[a, c]).is_ok());
         // Too-long cmdline rejected.
         let big_cmd = PhysicalSpan::from_start_len(0x0080_0000, 512).unwrap();
         assert_eq!(

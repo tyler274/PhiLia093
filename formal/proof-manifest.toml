@@ -76,3 +76,20 @@ proof = "formal/lean/MemtestRanges.lean"
 targets = ["crates/memtest-core/src/planner.rs"]
 symbols = ["overlaps"]
 binding = "extracted"
+
+[[entry]]
+proof = "formal/verus/loaders_segment_invariants.rs"
+targets = [
+  "crates/multiboot2/src/segment.rs",
+  "crates/boot/src/linux_direct.rs",
+  "crates/config/src/generators/zfs_rollback.rs",
+]
+symbols = [
+  "LoadSegment",
+  "SegmentPlan",
+  "stage_x86_bzimage_checked",
+  "stage_arm64_image_checked",
+  "ZfsRollbackConfiguration",
+]
+constants = { DEFAULT_ZFS_ROLLBACK_MAX_ENTRIES = 64, MAX_LOAD_SEGMENTS = 16, SEGMENT_PAGE_SIZE = 4096 }
+binding = "model-bound"

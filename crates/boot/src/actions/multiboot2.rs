@@ -12,6 +12,7 @@ use crate::context::SproutContext;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::rc::Rc;
+use alloc::vec;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
 use eficore::platform::tpm::PlatformTpm;
@@ -20,7 +21,10 @@ use philia093_config::actions::multiboot2::{
     Multiboot2Configuration, Multiboot2HandoverLatch, is_valid_multiboot2_path,
     is_valid_multiboot2_sha256_hex, multiboot2_secure_boot_allowed,
 };
-use philia093_multiboot2::{Architecture, BootInfoWriter, parse_header};
+use philia093_multiboot2::{
+    Architecture, BootInfoWriter, copy_segment_checked, parse_header, plan_address_tag_load,
+    plan_elf64_load,
+};
 use philia093_parsing::{combine_options, empty_is_none};
 
 /// Maximum Multiboot2 boot information buffer size (`4 KiB`, 8-byte aligned).
@@ -108,6 +112,18 @@ pub fn multiboot2(
         bail!("Multiboot2 entry address must be non-zero");
     }
 
+    // Build and validate a checked ELF64 or address-tag segment loading plan before
+    // measuring, staging boot-info, or exiting Boot Services.
+    let segment_plan = if header.address.is_some() {
+        plan_address_tag_load(&header, kernel_bytes.len())
+            .map_err(|err| anyhow::anyhow!("invalid Multiboot2 address-tag plan: {:?}", err))?
+    } else if kernel_bytes.starts_with(b"\x7fELF") {
+        plan_elf64_load(&kernel_bytes, Some(entry_u32))
+            .map_err(|err| anyhow::anyhow!("invalid Multiboot2 ELF64 segment plan: {:?}", err))?
+    } else {
+        bail!("Multiboot2 kernel lacks both an address tag and a valid ELF64 header");
+    };
+
     let cmdline = combine_options(context.stamp_iter(configuration.cmdline.iter()));
     PlatformTpm::log_event(
         PlatformTpm::PCR_KERNEL_PARAMETERS,
@@ -175,23 +191,49 @@ pub fn multiboot2(
         bail!("Multiboot2 boot-info buffer is not 8-byte aligned within 32-bit range");
     }
 
+    // Verify boot-info and all module buffers are 4 KiB page-disjoint from every planned segment.
+    segment_plan
+        .ensure_region_disjoint(info_pa, info_len as u64)
+        .map_err(|err| {
+            anyhow::anyhow!("Multiboot2 boot-info overlaps kernel segment: {:?}", err)
+        })?;
+    for (mod_bytes, _) in &loaded_modules {
+        let mod_pa = mod_bytes.as_ptr() as usize as u64;
+        segment_plan
+            .ensure_region_disjoint(mod_pa, mod_bytes.len() as u64)
+            .map_err(|err| {
+                anyhow::anyhow!("Multiboot2 module overlaps kernel segment: {:?}", err)
+            })?;
+    }
+
+    // Stage and BSS-zero every segment cleanly inside checked buffers before handover.
+    let mut staged_segments: Vec<Vec<u8>> = Vec::with_capacity(segment_plan.count);
+    for seg in segment_plan.active() {
+        let mem_len = usize::try_from(seg.mem_size)
+            .map_err(|_| anyhow::anyhow!("Multiboot2 segment size overflows usize"))?;
+        let mut buf = vec![0u8; mem_len];
+        copy_segment_checked(&kernel_bytes, seg, &mut buf)
+            .map_err(|err| anyhow::anyhow!("Multiboot2 segment staging failed: {:?}", err))?;
+        staged_segments.push(buf);
+    }
+
     let Some(generation) = HANDOVER_LATCH.try_stage() else {
         bail!("Multiboot2 handover already in progress or exited");
     };
 
-    // Fail closed before `before_handoff`, committing `HANDOVER_LATCH` to `EXITED`, or calling
-    // `eficore::multiboot2::exit_boot_services_and_jump`: `philia093_multiboot2` validates the
-    // header and builds the boot-info buffer, but ELF/address-tag segment loading into physical
-    // memory is not yet implemented. Jumping directly to `entry_u32` would enter uninitialized
-    // memory after `ExitBootServices`.
-    let _ = entry_u32;
+    // Every segment, module, boot-info page overlap, and BSS zero-fill has been validated and
+    // staged in safe memory. Final physical-address placement into fixed identity-mapped RAM
+    // requires an unsafe allocator/copy helper outside `#![forbid(unsafe_code)]`; fail closed
+    // before `before_handoff` / `ExitBootServices` so control never enters uninitialized memory.
+    let _ = (entry_u32, staged_segments);
     let _ = HANDOVER_LATCH.try_abort(generation);
     let _ = HANDOVER_LATCH.try_reset_after_abort(generation);
     drop(info_box);
     drop(loaded_modules);
     drop(kernel_bytes);
     bail!(
-        "Multiboot2 ELF/address-tag segment loading is not yet implemented; \
-         refusing handover before ExitBootServices"
+        "Multiboot2 segments validated and staged ({} segments), but fixed physical placement \
+         is not yet wired in eficore-abi; refusing handover before ExitBootServices",
+        segment_plan.count
     )
 }
