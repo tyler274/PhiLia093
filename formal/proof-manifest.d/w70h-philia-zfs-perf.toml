@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for Wave 70 Track 70H (DAB-1251):
+# PhiLia093 read-only ZFS path/rollback/mirror-reuse performance invariants.
+
+[[entry]]
+proof = "formal/verus/w70h_philia_zfs_perf_invariants.rs"
+targets = [
+    "crates/zfs/src/lib.rs",
+    "crates/zfs/src/rollback.rs",
+]
+symbols = ["MirrorVdev", "normalize_zfs_path", "join_zfs_path", "parse_rebuild_generation", "collect_rollback_envs"]
+constants = { MAX_ROLLBACK_ENVIRONMENTS = 64 }
+binding = "model-bound"

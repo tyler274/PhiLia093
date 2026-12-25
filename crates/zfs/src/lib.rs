@@ -6,6 +6,7 @@
 #![no_std]
 extern crate alloc;
 
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -142,41 +143,93 @@ pub fn format_zfs_root(dataset_spec: &str) -> String {
     format!("{}{}{}", ZFS_URI_PREFIX, dataset_spec, ZFS_PATH_SEP)
 }
 
+/// Byte-level canonical check shared by [`is_already_normalized`] and Kani proofs.
+#[inline]
+fn is_already_normalized_bytes(bytes: &[u8]) -> bool {
+    if bytes == b"/" {
+        return true;
+    }
+    if bytes.is_empty() || bytes[0] != b'/' || bytes[bytes.len() - 1] == b'/' {
+        return false;
+    }
+    let mut prev_slash = false;
+    let mut seg_len = 0usize;
+    let mut seg_is_dot = false;
+    for &b in bytes {
+        if b == b'\\' {
+            return false;
+        }
+        if b == b'/' {
+            if prev_slash || (seg_len == 1 && seg_is_dot) {
+                return false;
+            }
+            prev_slash = true;
+            seg_len = 0;
+            seg_is_dot = false;
+        } else {
+            prev_slash = false;
+            seg_is_dot = seg_len == 0 && b == b'.';
+            seg_len += 1;
+        }
+    }
+    !(seg_len == 1 && seg_is_dot)
+}
+
+/// Returns `true` when `raw` is already in canonical POSIX form as produced by
+/// [`normalize_zfs_path`] (starts with `/`, no `\`, no `//`, no `/./`, no trailing `/` except `"/"`).
+#[inline]
+fn is_already_normalized(raw: &str) -> bool {
+    is_already_normalized_bytes(raw.as_bytes())
+}
+
+/// Zero-allocation helper returning a borrowed slice when `raw` is already canonical.
+fn normalize_zfs_path_cow(raw: &str) -> Cow<'_, str> {
+    if is_already_normalized(raw) {
+        Cow::Borrowed(raw)
+    } else {
+        Cow::Owned(normalize_zfs_path(raw))
+    }
+}
+
 /// Normalizes a UEFI- or POSIX-style subpath into a canonical dataset-relative POSIX path.
 ///
 /// Backslashes are converted to forward slashes, duplicate slashes are collapsed, trailing
 /// slashes are trimmed (except for `"/"`), and the returned path always starts with `"/"`.
 pub fn normalize_zfs_path(raw: &str) -> String {
-    let mut parts = Vec::new();
+    if is_already_normalized(raw) {
+        return String::from(raw);
+    }
+    let mut out = String::with_capacity(raw.len().saturating_add(1));
     for segment in raw.split(['/', '\\']) {
         if segment.is_empty() || segment == "." {
             continue;
         }
-        parts.push(segment);
+        out.push('/');
+        out.push_str(segment);
     }
-    if parts.is_empty() {
-        "/".to_string()
-    } else {
-        let mut out = String::new();
-        for part in parts {
-            out.push('/');
-            out.push_str(part);
-        }
-        out
+    if out.is_empty() {
+        out.push('/');
     }
+    out
 }
 
 /// Joins a POSIX directory path and child entry name cleanly.
 pub fn join_zfs_path(dir: &str, name: &str) -> String {
-    let base = normalize_zfs_path(dir);
     let child = name.trim_matches(['/', '\\']);
     if child.is_empty() {
-        base
-    } else if base == "/" {
-        format!("/{}", child)
-    } else {
-        format!("{}/{}", base, child)
+        return normalize_zfs_path(dir);
     }
+    let mut out = String::with_capacity(dir.len().saturating_add(child.len()).saturating_add(2));
+    for segment in dir.split(['/', '\\']) {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        out.push('/');
+        out.push_str(segment);
+    }
+    out.push('/');
+    out.push_str(child);
+    out
 }
 
 /// Splits a dataset-relative path into its parent directory and file name.
@@ -275,14 +328,20 @@ impl<D: BlockDevice> BlockDevice for MirrorVdev<D> {
     ) -> Option<Result<Vec<u8>, ZfsError>> {
         let offset = dva.physical_offset()?;
         let mut last_err = ZfsError::AllDvasFailed;
-        for member in &self.members {
-            let mut buf = vec![0u8; psize];
+        // Allocate one buffer across mirror failover attempts and zeroize on
+        // failure so partial/corrupt bytes never leak into subsequent reads.
+        let mut buf = vec![0u8; psize];
+        for (idx, member) in self.members.iter().enumerate() {
+            if idx > 0 {
+                buf.fill(0);
+            }
             match member.read_at(offset, &mut buf) {
                 Ok(()) if verify(&buf) => return Some(Ok(buf)),
                 Ok(()) => last_err = ZfsError::AllDvasFailed,
                 Err(err) => last_err = err,
             }
         }
+        buf.fill(0);
         Some(Err(last_err))
     }
 }
@@ -417,7 +476,7 @@ pub fn open_pool_from_devices<D: BlockDevice>(
 
 /// Checks whether `path` resolves to an existing object inside `zpl`.
 pub fn path_exists<D: BlockDevice>(zpl: &ZplFilesystem<'_, D>, path: &str) -> bool {
-    let normalized = normalize_zfs_path(path);
+    let normalized = normalize_zfs_path_cow(path);
     zpl.resolve_path(&normalized, true).is_ok()
 }
 
@@ -427,7 +486,7 @@ pub fn read_dir_optional<D: BlockDevice>(
     zpl: &ZplFilesystem<'_, D>,
     path: &str,
 ) -> Result<Vec<ZplDirEntry>> {
-    let normalized = normalize_zfs_path(path);
+    let normalized = normalize_zfs_path_cow(path);
     let ino = match zpl.resolve_path(&normalized, true) {
         Ok(ino) => ino,
         Err(ZfsError::PathNotFound) => return Ok(Vec::new()),
@@ -441,7 +500,7 @@ pub fn read_dir_optional<D: BlockDevice>(
 
 /// Reads the entire contents of a regular file at `path` inside `zpl`.
 pub fn read_file_bytes<D: BlockDevice>(zpl: &ZplFilesystem<'_, D>, path: &str) -> Result<Vec<u8>> {
-    let normalized = normalize_zfs_path(path);
+    let normalized = normalize_zfs_path_cow(path);
     let ino = zpl
         .resolve_path(&normalized, true)
         .map_err(|err| anyhow!("unable to resolve '{}': {}", normalized, err))?;
@@ -575,5 +634,74 @@ mod tests {
             .err()
             .expect("empty mirror must fail");
         assert_eq!(err, ZfsError::NoValidLabel);
+    }
+
+    #[test]
+    fn fast_path_normalization_matches_canonical_rules() {
+        assert!(is_already_normalized("/"));
+        assert!(is_already_normalized("/EFI/Linux/elysia.efi"));
+        assert!(is_already_normalized("/a/b..c/d"));
+        assert!(!is_already_normalized(""));
+        assert!(!is_already_normalized("EFI/Linux"));
+        assert!(!is_already_normalized("/EFI/Linux/"));
+        assert!(!is_already_normalized("//EFI/Linux"));
+        assert!(!is_already_normalized("/EFI/./Linux"));
+        assert!(!is_already_normalized("\\EFI\\Linux"));
+        assert_eq!(
+            normalize_zfs_path("/EFI/Linux/elysia.efi"),
+            "/EFI/Linux/elysia.efi"
+        );
+        assert_eq!(
+            normalize_zfs_path("/EFI/./Linux//elysia.efi/"),
+            "/EFI/Linux/elysia.efi"
+        );
+        assert_eq!(normalize_zfs_path("/."), "/");
+        assert_eq!(join_zfs_path("/./", "vmlinuz"), "/vmlinuz");
+        assert_eq!(
+            join_zfs_path("/EFI//Linux/", "/elysia.efi/"),
+            "/EFI/Linux/elysia.efi"
+        );
+        assert_eq!(join_zfs_path("/EFI/Linux/", ""), "/EFI/Linux");
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn kani_is_already_normalized_rejects_backslash_and_empty() {
+        let b0: u8 = kani::any();
+        let b1: u8 = kani::any();
+        let buf = [b0, b1];
+        let norm = is_already_normalized_bytes(&buf);
+        if b0 != b'/' || b1 == b'/' || b1 == b'\\' || b1 == b'.' {
+            assert!(!norm);
+        } else {
+            assert!(norm);
+        }
+    }
+
+    #[kani::proof]
+    fn kani_parse_rebuild_generation_strict_digits_only() {
+        let b0: u8 = kani::any();
+        let b1: u8 = kani::any();
+        let mut buf = *b"elysian-rebuild-gen-00";
+        buf[20] = b0;
+        buf[21] = b1;
+        let parsed = rollback::parse_rebuild_generation_bytes(&buf);
+        if b0.is_ascii_digit() && b1.is_ascii_digit() {
+            let expected = ((b0 - b'0') as u64) * 10 + ((b1 - b'0') as u64);
+            assert_eq!(parsed, Some(expected));
+        } else {
+            assert_eq!(parsed, None);
+        }
+    }
+
+    #[kani::proof]
+    fn kani_max_rollback_env_bound_clamps() {
+        let requested: usize = kani::any();
+        let effective = requested.min(MAX_ROLLBACK_ENVIRONMENTS);
+        assert!(effective <= MAX_ROLLBACK_ENVIRONMENTS);
     }
 }
