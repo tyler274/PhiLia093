@@ -232,6 +232,39 @@ pub fn parse_uki_url(raw: &str, policy: UkiFetchPolicy) -> Result<ParsedUkiUrl, 
     })
 }
 
+/// Resolves the effective [`UkiFetchPolicy`] and optional pinned SHA-256 digest for a
+/// `chainload` `uki-url` entry, failing closed under enforcing Secure Boot.
+///
+/// Cleartext `http://` is rejected unless `allow_http` is `true` AND `secure_boot_enforcing`
+/// is `false`. Enforcing Secure Boot also requires `expected_sha256_hex` to be present and valid.
+pub fn resolve_chainload_fetch_policy(
+    raw_url: &str,
+    expected_sha256_hex: Option<&str>,
+    allow_http: bool,
+    secure_boot_enforcing: bool,
+) -> Result<(UkiFetchPolicy, Option<[u8; 32]>), UkiUrlError> {
+    if raw_url.starts_with("http://") && (!allow_http || secure_boot_enforcing) {
+        return Err(UkiUrlError::InsecureHttpRejected);
+    }
+    let expected_digest = match expected_sha256_hex {
+        Some(hex) => Some(parse_sha256_hex(hex)?),
+        None => {
+            if secure_boot_enforcing {
+                return Err(UkiUrlError::MissingExpectedDigest);
+            }
+            None
+        }
+    };
+    let policy = UkiFetchPolicy {
+        allow_insecure_http: allow_http && !secure_boot_enforcing,
+        max_download_bytes: MAX_UKI_DOWNLOAD_BYTES,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+        require_sha256: secure_boot_enforcing || expected_digest.is_some(),
+    };
+    parse_uki_url(raw_url, policy)?;
+    Ok((policy, expected_digest))
+}
+
 /// Pure scheme/hop redirect policy check shared by [`validate_redirect`] and Kani proofs.
 #[must_use]
 pub const fn redirect_policy_allows(

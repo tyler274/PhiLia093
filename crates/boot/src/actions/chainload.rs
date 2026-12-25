@@ -81,16 +81,65 @@ fn resolve_optional_file(
     Ok(Some(resolved))
 }
 
-/// Install the devicetree at the stamped `path` for the image that is about to be started.
-/// Provides [None] if there is none to install, such as when the path refers to the root of a
-/// filesystem, or when Secure Boot is enabled, as a devicetree can't be verified.
-fn install_devicetree(context: &Rc<SproutContext>, path: &str) -> Result<Option<DeviceTree>> {
-    let content = if let Some(uri) = eficore::zfs::ZfsUri::parse(path) {
+/// Maximum `.dtbo` overlay payload size accepted from disk or ZFS (`4 MiB`).
+const MAX_DTBO_OVERLAY_BYTES: usize = philia093_config::uki_dtbo::DEFAULT_MAX_DTBO_BYTES as usize;
+
+/// Fetches a Unified Kernel Image from `raw_url` using `EFI_HTTP_PROTOCOL`, enforcing
+/// Secure Boot scheme policy, optional/mandatory SHA-256 pinning, PE32+ validation,
+/// and TPM PCR 11 measurement.
+fn fetch_uki_from_url(
+    context: &Rc<SproutContext>,
+    config: &ChainloadConfiguration,
+    raw_url: &str,
+) -> Result<Vec<u8>> {
+    let stamped_sha256 = empty_is_none(config.uki_sha256.as_ref().map(|s| context.stamp(s)));
+    let sb_enforcing = SecureBoot::enforcing().unwrap_or(true);
+    let (policy, expected_digest) = eficore::uki_url::resolve_chainload_fetch_policy(
+        raw_url,
+        stamped_sha256.as_deref(),
+        config.uki_allow_http,
+        sb_enforcing,
+    )
+    .map_err(|err| anyhow::anyhow!("uki-url policy rejected {}: {:?}", raw_url, err))?;
+
+    let payload = eficore::http::fetch_bytes(raw_url, policy.max_download_bytes)
+        .with_context(|| format!("unable to fetch UKI from {}", raw_url))?;
+    let machine = eficore::uki_url::validate_uki_pe_header(&payload)
+        .map_err(|err| anyhow::anyhow!("fetched UKI failed PE32+ validation: {:?}", err))?;
+    if machine != PE_MACHINE {
+        bail!(
+            "fetched UKI from {} has unsupported PE machine 0x{:04x} (expected 0x{:04x})",
+            raw_url,
+            machine,
+            PE_MACHINE
+        );
+    }
+    if let Some(expected) = &expected_digest {
+        eficore::uki_url::verify_uki_sha256(&payload, expected)
+            .map_err(|err| anyhow::anyhow!("fetched UKI SHA-256 mismatch: {:?}", err))?;
+    }
+    PlatformTpm::log_event(PlatformTpm::PCR_KERNEL, &payload, "philia093: uki-url")
+        .context("unable to measure fetched UKI into PCR 11")?;
+    Ok(payload)
+}
+
+/// Install the devicetree at the stamped `path` (with optional `.dtbo` overlays) for the image
+/// that is about to be started. Provides [None] if there is none to install, such as when the path
+/// refers to the root of a filesystem, or when Secure Boot is enabled/enforcing, as a devicetree
+/// and `.dtbo` overlays can't be verified.
+fn install_devicetree(
+    context: &Rc<SproutContext>,
+    path: &str,
+    overlay_paths: &[String],
+) -> Result<Option<DeviceTree>> {
+    let sb_enabled = SecureBoot::enabled().unwrap_or(true);
+    let sb_enforcing = SecureBoot::enforcing().unwrap_or(true);
+    let mut content = if let Some(uri) = eficore::zfs::ZfsUri::parse(path) {
         let uri = uri.context("invalid ZFS devicetree path")?;
         if uri.is_root() {
             return Ok(None);
         }
-        if SecureBoot::enabled().unwrap_or(true) {
+        if sb_enabled || sb_enforcing {
             warn!("ignoring the devicetree, as Secure Boot is enabled");
             return Ok(None);
         }
@@ -99,12 +148,55 @@ fn install_devicetree(context: &Rc<SproutContext>, path: &str) -> Result<Option<
         let Some(resolved) = resolve_optional_file(context, path, "devicetree")? else {
             return Ok(None);
         };
-        if SecureBoot::enabled().unwrap_or(true) {
+        if sb_enabled || sb_enforcing {
             warn!("ignoring the devicetree, as Secure Boot is enabled");
             return Ok(None);
         }
         resolved.read_file().context("unable to read devicetree")?
     };
+
+    if !philia093_config::actions::chainload::chainload_dtbo_allowed(
+        sb_enforcing,
+        sb_enabled,
+        overlay_paths.len(),
+    ) {
+        bail!("refusing unverified .dtbo overlays while Secure Boot is enabled or enforcing");
+    }
+
+    for overlay_raw in overlay_paths {
+        let Some(overlay_path) = empty_is_none(Some(context.stamp(overlay_raw))) else {
+            continue;
+        };
+        if !philia093_config::actions::chainload::is_valid_overlay_path(&overlay_path) {
+            bail!("invalid devicetree overlay path '{}'", overlay_path);
+        }
+        let Some(overlay_bytes) = read_optional_file(context, &overlay_path, "devicetree overlay")?
+        else {
+            continue;
+        };
+        if overlay_bytes.len() > MAX_DTBO_OVERLAY_BYTES {
+            bail!(
+                "devicetree overlay '{}' ({} bytes) exceeds limit ({} bytes)",
+                overlay_path,
+                overlay_bytes.len(),
+                MAX_DTBO_OVERLAY_BYTES
+            );
+        }
+        PlatformTpm::log_event(
+            PlatformTpm::PCR_BOOT_LOADER_CONFIG,
+            &overlay_bytes,
+            "philia093: devicetree overlay",
+        )
+        .context("unable to measure devicetree overlay into the TPM")?;
+        content = eficore::dtbo::apply_overlay(&content, &overlay_bytes).map_err(|err| {
+            anyhow::anyhow!(
+                "unable to apply devicetree overlay '{}': {:?}",
+                overlay_path,
+                err
+            )
+        })?;
+    }
+
     PlatformTpm::log_event(
         PlatformTpm::PCR_BOOT_LOADER_CONFIG,
         &content,
@@ -456,15 +548,10 @@ pub fn chainload(context: Rc<SproutContext>, configuration: &ChainloadConfigurat
     // Retrieve the current image handle of sprout.
     let sprout_image = uefi::boot::image_handle();
 
-    // Stamp the target path and load either from read-only OpenZFS or from a UEFI filesystem.
-    let target_path = context.stamp(&configuration.path);
-    let (image, uki_extras) = if let Some(uri) = eficore::zfs::ZfsUri::parse(&target_path) {
-        let uri = uri.context("invalid ZFS chainload path")?;
-        if uri.is_root() {
-            bail!("chainload path '{}' does not name a file", target_path);
-        }
-        let image_bytes =
-            eficore::zfs::read_file(&uri).context("unable to read chainload image from ZFS")?;
+    // Load from `uki-url` when configured, otherwise from read-only OpenZFS or a UEFI filesystem.
+    let stamped_uki_url = empty_is_none(configuration.uki_url.as_ref().map(|u| context.stamp(u)));
+    let (image, uki_extras) = if let Some(raw_url) = stamped_uki_url {
+        let image_bytes = fetch_uki_from_url(&context, configuration, &raw_url)?;
         let image = ImageLoader::load(ImageLoadRequest::new(
             sprout_image,
             ImageSource::DataBuffer {
@@ -472,16 +559,34 @@ pub fn chainload(context: Rc<SproutContext>, configuration: &ChainloadConfigurat
                 buffer: &image_bytes,
             },
         ))?;
-        let extras = inspect_uki_and_addons_zfs(sprout_image, &uri)?;
-        (image, extras)
+        (image, None)
     } else {
-        let resolved =
-            eficore::path::resolve_path(Some(context.root().loaded_image_path()?), target_path)
-                .context("unable to resolve chainload path")?;
-        let request = ImageLoadRequest::new(sprout_image, ImageSource::ResolvedPath(&resolved));
-        let image = ImageLoader::load(request)?;
-        let extras = inspect_uki_and_addons(sprout_image, &resolved)?;
-        (image, extras)
+        let target_path = context.stamp(&configuration.path);
+        if let Some(uri) = eficore::zfs::ZfsUri::parse(&target_path) {
+            let uri = uri.context("invalid ZFS chainload path")?;
+            if uri.is_root() {
+                bail!("chainload path '{}' does not name a file", target_path);
+            }
+            let image_bytes =
+                eficore::zfs::read_file(&uri).context("unable to read chainload image from ZFS")?;
+            let image = ImageLoader::load(ImageLoadRequest::new(
+                sprout_image,
+                ImageSource::DataBuffer {
+                    path: None,
+                    buffer: &image_bytes,
+                },
+            ))?;
+            let extras = inspect_uki_and_addons_zfs(sprout_image, &uri)?;
+            (image, extras)
+        } else {
+            let resolved =
+                eficore::path::resolve_path(Some(context.root().loaded_image_path()?), target_path)
+                    .context("unable to resolve chainload path")?;
+            let request = ImageLoadRequest::new(sprout_image, ImageSource::ResolvedPath(&resolved));
+            let image = ImageLoader::load(request)?;
+            let extras = inspect_uki_and_addons(sprout_image, &resolved)?;
+            (image, extras)
+        }
     };
 
     // Unload the image if an error occurs before it is started.
@@ -629,13 +734,18 @@ pub fn chainload(context: Rc<SproutContext>, configuration: &ChainloadConfigurat
     // dropped, which is once the image has returned or failed to start. A devicetree is not
     // verified, so it is not used when Secure Boot is enabled, or when that can't be told.
     let mut devicetree = None;
+    let stamped_overlays: Vec<String> = configuration
+        .devicetree_overlays
+        .iter()
+        .filter_map(|p| empty_is_none(Some(context.stamp(p))))
+        .collect();
     if let Some(path) = empty_is_none(
         configuration
             .devicetree
             .as_ref()
             .map(|path| context.stamp(path)),
     ) {
-        match install_devicetree(&context, &path) {
+        match install_devicetree(&context, &path, &stamped_overlays) {
             Ok(installed) => devicetree = installed,
             // systemd-boot does not boot an entry whose devicetree can't be installed. Outside
             // of strict mode it is booted without it, as before the devicetree was supported.
@@ -646,6 +756,16 @@ pub fn chainload(context: Rc<SproutContext>, configuration: &ChainloadConfigurat
             ),
             Err(error) => return Err(error),
         }
+    } else if !stamped_overlays.is_empty() {
+        let sb_enforcing = SecureBoot::enforcing().unwrap_or(true);
+        let sb_enabled = SecureBoot::enabled().unwrap_or(true);
+        if sb_enforcing || sb_enabled {
+            bail!("refusing devicetree-overlays while Secure Boot is enabled or enforcing");
+        }
+        if context.root().options().bls_strict_mode {
+            bail!("devicetree-overlays requires a base devicetree");
+        }
+        warn!("ignoring devicetree-overlays because no base devicetree is configured");
     }
 
     // Mark execution of an entry in the bootloader interface.

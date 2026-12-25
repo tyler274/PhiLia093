@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/uki_url_chainload_policy_invariants.rs"
+targets = [
+  "crates/config/src/actions/chainload.rs",
+  "crates/eficore/src/uki_url.rs",
+  "crates/eficore/src/dtbo.rs",
+  "crates/boot/src/actions/chainload.rs",
+]
+symbols = [
+  "ChainloadConfiguration",
+  "UkiFetchAttemptLatch",
+  "chainload_uki_url_allowed",
+  "chainload_dtbo_allowed",
+  "resolve_chainload_fetch_policy",
+  "apply_overlay",
+]
+binding = "model-bound"

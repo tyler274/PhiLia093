@@ -138,6 +138,7 @@ pub fn edera(context: Rc<SproutContext>, configuration: &EderaConfiguration) -> 
             linux_initrd: None,
             linux_initrd_chain: vec![],
             devicetree: None,
+            ..Default::default()
         },
     )
     .context("unable to chainload to xen");
