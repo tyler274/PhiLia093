@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
-use alloc::vec::Vec;
 use anyhow::{Result, bail};
 
 use crate::pe::read_pe;
@@ -8,8 +7,9 @@ use crate::pe::read_pe;
 /// Maximum SBAT section or `SbatLevel` EFI variable size accepted by the parser.
 pub const MAX_SBAT_BYTES: usize = 64 * 1024;
 
-/// Parses a NUL-padded UTF-8 SBAT CSV payload into `(component, generation)` pairs.
-fn parse_sbat_csv(raw: &[u8]) -> Result<Vec<(String, u32)>> {
+/// Visits each validated `(component, generation)` pair in a NUL-padded UTF-8 SBAT CSV payload
+/// without allocating per-record `String`s or intermediate `Vec`s.
+fn visit_sbat_csv<'a>(raw: &'a [u8], mut on_record: impl FnMut(&'a str, u32)) -> Result<()> {
     if raw.len() > MAX_SBAT_BYTES {
         bail!(
             "SBAT metadata exceeds maximum size ({} bytes)",
@@ -30,7 +30,7 @@ fn parse_sbat_csv(raw: &[u8]) -> Result<Vec<(String, u32)>> {
     let text = core::str::from_utf8(trimmed)
         .map_err(|_| anyhow::anyhow!("SBAT metadata is not valid UTF-8"))?;
 
-    let mut records = Vec::new();
+    let mut count = 0usize;
     for raw_line in text.lines() {
         let line = raw_line.trim();
         if line.is_empty() {
@@ -51,30 +51,56 @@ fn parse_sbat_csv(raw: &[u8]) -> Result<Vec<(String, u32)>> {
         if generation == 0 {
             bail!("SBAT generation must be >= 1 in record '{}'", line);
         }
-        records.push((component.to_string(), generation));
+        if count == 0 && component != "sbat" {
+            bail!("SBAT metadata must begin with the 'sbat' format header record");
+        }
+        on_record(component, generation);
+        count += 1;
     }
 
-    if records.is_empty() {
+    if count == 0 {
         bail!("SBAT metadata contains no records");
     }
-    if records[0].0 != "sbat" {
-        bail!("SBAT metadata must begin with the 'sbat' format header record");
-    }
 
-    Ok(records)
+    Ok(())
+}
+
+/// Parses a `SbatLevel` EFI variable into a map from borrowed component name to minimum floor.
+fn parse_sbat_policy_borrowed(raw: &[u8]) -> Result<BTreeMap<&str, u32>> {
+    let mut policy = BTreeMap::new();
+    visit_sbat_csv(raw, |component, generation| {
+        policy
+            .entry(component)
+            .and_modify(|existing: &mut u32| *existing = (*existing).max(generation))
+            .or_insert(generation);
+    })?;
+    Ok(policy)
+}
+
+/// Parses an image `.sbat` section into a map from borrowed component name to lowest claim.
+fn parse_sbat_entries_borrowed(raw: &[u8]) -> Result<BTreeMap<&str, u32>> {
+    let mut entries = BTreeMap::new();
+    visit_sbat_csv(raw, |component, generation| {
+        entries
+            .entry(component)
+            .and_modify(|existing: &mut u32| *existing = (*existing).min(generation))
+            .or_insert(generation);
+    })?;
+    Ok(entries)
 }
 
 /// Parses a `SbatLevel` EFI variable into a map from component name to minimum allowed generation.
 ///
 /// Duplicate component entries take the strictest (maximum) generation floor.
 pub fn parse_sbat_policy(raw: &[u8]) -> Result<BTreeMap<String, u32>> {
-    let mut policy = BTreeMap::new();
-    for (component, generation) in parse_sbat_csv(raw)? {
-        policy
-            .entry(component)
-            .and_modify(|existing: &mut u32| *existing = (*existing).max(generation))
-            .or_insert(generation);
-    }
+    let mut policy: BTreeMap<String, u32> = BTreeMap::new();
+    visit_sbat_csv(raw, |component, generation| {
+        if let Some(existing) = policy.get_mut(component) {
+            *existing = (*existing).max(generation);
+        } else {
+            policy.insert(component.to_string(), generation);
+        }
+    })?;
     Ok(policy)
 }
 
@@ -82,19 +108,20 @@ pub fn parse_sbat_policy(raw: &[u8]) -> Result<BTreeMap<String, u32>> {
 ///
 /// Duplicate component entries keep the lowest claimed generation so duplicates cannot bypass revocation.
 pub fn parse_sbat_entries(raw: &[u8]) -> Result<BTreeMap<String, u32>> {
-    let mut entries = BTreeMap::new();
-    for (component, generation) in parse_sbat_csv(raw)? {
-        entries
-            .entry(component)
-            .and_modify(|existing: &mut u32| *existing = (*existing).min(generation))
-            .or_insert(generation);
-    }
+    let mut entries: BTreeMap<String, u32> = BTreeMap::new();
+    visit_sbat_csv(raw, |component, generation| {
+        if let Some(existing) = entries.get_mut(component) {
+            *existing = (*existing).min(generation);
+        } else {
+            entries.insert(component.to_string(), generation);
+        }
+    })?;
     Ok(entries)
 }
 
 fn verify_entries_against_policy(
-    entries: &BTreeMap<String, u32>,
-    policy: &BTreeMap<String, u32>,
+    entries: &BTreeMap<&str, u32>,
+    policy: &BTreeMap<&str, u32>,
 ) -> Result<()> {
     for (component, min_generation) in policy {
         if let Some(&image_generation) = entries.get(component)
@@ -113,8 +140,8 @@ fn verify_entries_against_policy(
 
 /// Verifies an embedded `.sbat` payload against a raw `SbatLevel` policy buffer.
 pub fn verify_sbat_against_policy(image_sbat: &[u8], policy_raw: &[u8]) -> Result<()> {
-    let policy = parse_sbat_policy(policy_raw)?;
-    let entries = parse_sbat_entries(image_sbat)?;
+    let policy = parse_sbat_policy_borrowed(policy_raw)?;
+    let entries = parse_sbat_entries_borrowed(image_sbat)?;
     verify_entries_against_policy(&entries, &policy)
 }
 
@@ -124,13 +151,13 @@ pub fn verify_sbat_against_policy(image_sbat: &[u8], policy_raw: &[u8]) -> Resul
 /// third-party OS loaders without SBAT continue to boot alongside `db`/`dbx`. If any `.sbat`
 /// section is present and malformed, oversized, or below the policy floor, verification fails closed.
 pub fn verify_pe_sbat(mut pe_bytes: &[u8], policy_raw: &[u8]) -> Result<()> {
-    let policy = parse_sbat_policy(policy_raw)?;
+    let policy = parse_sbat_policy_borrowed(policy_raw)?;
     let pe = read_pe(&mut pe_bytes, &[".sbat"])?;
     for section in pe.sections {
         let Some(data) = section.data else {
             bail!("PE '.sbat' section exceeds maximum readable size");
         };
-        let entries = parse_sbat_entries(&data)?;
+        let entries = parse_sbat_entries_borrowed(&data)?;
         verify_entries_against_policy(&entries, &policy)?;
     }
     Ok(())
@@ -139,7 +166,7 @@ pub fn verify_pe_sbat(mut pe_bytes: &[u8], policy_raw: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::{format, vec};
+    use alloc::{format, vec, vec::Vec};
 
     fn minimal_pe_with_sbat(sbat_data: &[u8]) -> Vec<u8> {
         let mut img = vec![0u8; 0x200];
