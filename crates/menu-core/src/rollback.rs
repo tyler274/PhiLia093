@@ -4,9 +4,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 #[cfg(not(all(test, loom)))]
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 #[cfg(all(test, loom))]
-use loom::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use loom::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use crate::MenuKey;
 
@@ -148,10 +148,18 @@ impl RollbackSubmenuState {
     }
 }
 
+/// Lock-free single-winner confirmation latch state: no winner yet.
+const LATCH_EMPTY: u8 = 0;
+/// Lock-free single-winner confirmation latch state: winner publishing generation.
+const LATCH_CLAIMING: u8 = 1;
+/// Lock-free single-winner confirmation latch state: generation published and visible.
+const LATCH_CONFIRMED: u8 = 2;
+
 /// Lock-free single-winner confirmation latch guaranteeing that at most one
-/// rollback boot-environment generation can be committed per boot cycle.
+/// rollback boot-environment generation can be committed per boot cycle, and
+/// that concurrent readers never observe an uninitialized generation.
 pub struct AtomicRollbackSelection {
-    confirmed: AtomicBool,
+    state: AtomicU8,
     generation: AtomicU64,
 }
 
@@ -161,7 +169,7 @@ impl AtomicRollbackSelection {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            confirmed: AtomicBool::new(false),
+            state: AtomicU8::new(LATCH_EMPTY),
             generation: AtomicU64::new(0),
         }
     }
@@ -171,38 +179,48 @@ impl AtomicRollbackSelection {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            confirmed: AtomicBool::new(false),
+            state: AtomicU8::new(LATCH_EMPTY),
             generation: AtomicU64::new(0),
         }
     }
 
     /// Attempts to claim confirmation for `generation`.
     ///
+    /// Transitions `LATCH_EMPTY -> LATCH_CLAIMING -> LATCH_CONFIRMED` with
+    /// release/acquire ordering so concurrent readers never observe the
+    /// default placeholder value `0` before the winning generation is stored.
+    ///
     /// Returns `true` strictly for the first winning caller; subsequent calls
     /// return `false` without overwriting the winning generation.
     pub fn try_confirm(&self, generation: u64) -> bool {
         if self
-            .confirmed
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .state
+            .compare_exchange(
+                LATCH_EMPTY,
+                LATCH_CLAIMING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
             .is_ok()
         {
             self.generation.store(generation, Ordering::Release);
+            self.state.store(LATCH_CONFIRMED, Ordering::Release);
             true
         } else {
             false
         }
     }
 
-    /// Returns `true` once a rollback generation has been claimed.
+    /// Returns `true` once a rollback generation has been fully published.
     #[must_use]
     pub fn is_confirmed(&self) -> bool {
-        self.confirmed.load(Ordering::Acquire)
+        self.state.load(Ordering::Acquire) == LATCH_CONFIRMED
     }
 
-    /// Returns the committed generation if confirmed and written.
+    /// Returns the committed generation if and only if publication completed.
     #[must_use]
     pub fn confirmed_generation(&self) -> Option<u64> {
-        if self.confirmed.load(Ordering::Acquire) {
+        if self.state.load(Ordering::Acquire) == LATCH_CONFIRMED {
             Some(self.generation.load(Ordering::Acquire))
         } else {
             None
@@ -330,6 +348,33 @@ mod loom_tests {
             let t1 = thread::spawn(move || l1.try_confirm(7));
             assert!(!t1.join().unwrap());
             assert_eq!(latch.confirmed_generation(), Some(42));
+        });
+    }
+
+    #[test]
+    fn loom_rollback_selection_reader_never_sees_uninitialized_generation() {
+        loom::model(|| {
+            let latch = Arc::new(AtomicRollbackSelection::new());
+            let l1 = Arc::clone(&latch);
+            let l2 = Arc::clone(&latch);
+            let lr = Arc::clone(&latch);
+
+            let t1 = thread::spawn(move || l1.try_confirm(11));
+            let t2 = thread::spawn(move || l2.try_confirm(22));
+            let tr = thread::spawn(move || lr.confirmed_generation());
+
+            let observed = tr.join().unwrap();
+            let w1 = t1.join().unwrap();
+            let w2 = t2.join().unwrap();
+
+            assert_ne!(w1, w2);
+            let winner = if w1 { 11 } else { 22 };
+            assert!(matches!(observed, None | Some(11) | Some(22)));
+            if let Some(seen) = observed {
+                assert_eq!(seen, winner);
+            }
+            assert!(latch.is_confirmed());
+            assert_eq!(latch.confirmed_generation(), Some(winner));
         });
     }
 }

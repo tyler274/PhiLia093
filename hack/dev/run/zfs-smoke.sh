@@ -363,12 +363,12 @@ run_case "missing-pool-fallback" \
 
 # 7. Read-only `elysian-rebuild-gen-42` rollback snapshot boots prior generation over live.
 cat >"${WORKDIR}/gen42.conf" <<'EOF'
-title Sprout ZFS Rollback Gen 42
+title PhiLia093 ZFS Rollback Gen 42
 efi /boot/zfs-payload.efi
 options zfs.smoke=gen42
 EOF
 cat >"${WORKDIR}/gen43.conf" <<'EOF'
-title Sprout ZFS Live Gen 43
+title PhiLia093 ZFS Live Gen 43
 efi /boot/zfs-payload.efi
 options zfs.smoke=gen43-live
 EOF
