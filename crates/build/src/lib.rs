@@ -303,7 +303,7 @@ pub fn generate_logo_module() {
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set"));
 
     // The logo lives in the workspace assets directory.
-    // The original Sprout mark stays in assets/logo-small.png; the graphical
+    // The legacy mark stays in assets/logo-small.png; the graphical
     // menu draws the transparent PhiLia093 emblem.
     let logo_file = crate_root.join("../../assets/logo-philia093.png");
 
@@ -413,7 +413,7 @@ mod kani_proofs {
             b"sbat,2,x",
             b"SBAT,1,x",
             b" sbat,1,",
-            b"sprout,1",
+            b"philia,1",
         ];
         let mut buf = [0u8; 16];
         for template in BAD {
@@ -448,21 +448,21 @@ mod tests {
 
     #[test]
     fn encode_sbat_replaces_version_adds_newline_and_pads_to_512() {
-        let template = "sbat,1,SBAT Version,sbat,1,https://example.com\nsprout,1,Edera,sprout,{version},https://sprout.edera.dev";
+        let template = "sbat,1,SBAT Version,sbat,1,https://example.com\nphilia,1,Edera,philia,{version},https://philia.elysian.local";
         let encoded = encode_sbat(template, "0.0.31");
         assert_eq!(encoded.len(), SBAT_BLOCK_SIZE);
         let text = std::str::from_utf8(&encoded)
             .unwrap()
             .trim_end_matches('\0');
         assert!(text.ends_with('\n'));
-        assert!(text.contains("sprout,1,Edera,sprout,0.0.31,https://sprout.edera.dev\n"));
+        assert!(text.contains("philia,1,Edera,philia,0.0.31,https://philia.elysian.local\n"));
     }
 
     #[test]
     #[should_panic(expected = "sbat,1 header")]
     fn encode_sbat_rejects_missing_header() {
         let _ = encode_sbat(
-            "sprout,1,Edera,sprout,{version},https://sprout.edera.dev\n",
+            "philia,1,Edera,philia,{version},https://philia.elysian.local\n",
             "0.0.31",
         );
     }
@@ -482,7 +482,7 @@ mod tests {
         for suffix in [
             "",
             "\n",
-            "SBAT\nsprout,1,Edera,sprout,{version}",
+            "SBAT\nphilia,1,Edera,philia,{version}",
             &"a".repeat(600),
         ] {
             check_sbat_valid_template(suffix, "0.0.31");

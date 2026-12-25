@@ -27,7 +27,7 @@ fn is_not_found_error(err: &anyhow::Error) -> bool {
     })
 }
 
-/// Loads the raw configuration from the sprout config file as data.
+/// Loads the raw configuration from the PhiLia093 config file as data.
 ///
 /// Returns `Ok(None)` only when the requested configuration file (and any legacy fallback paths
 /// tried for the default path) are genuinely absent (`Status::NOT_FOUND`).
@@ -42,7 +42,7 @@ fn load_raw_config_if_present(options: &SproutOptions) -> Result<Option<Vec<u8>>
     info!("configuration file: {}", options.config);
 
     // Read the PhiLia093 config file; when using the default path, fall back
-    // to legacy locations so existing Sprout ESPs continue to boot unchanged.
+    // to legacy locations so existing PhiLia093 ESPs continue to boot unchanged.
     let content = match eficore::path::read_file_contents(Some(&path), &options.config) {
         Ok(data) => data,
         Err(primary_err) if !options.config_explicit && options.config == DEFAULT_CONFIG_PATH => {
@@ -84,7 +84,7 @@ fn load_raw_config_if_present(options: &SproutOptions) -> Result<Option<Vec<u8>>
     )
     .context("unable to measure the philia093 configuration file into the TPM")?;
 
-    // Return the contents of the sprout config file.
+    // Return the contents of the PhiLia093 config file.
     Ok(Some(content))
 }
 
@@ -146,14 +146,14 @@ fn warn_multiple_kinds(config: &RootConfiguration) {
 /// Returns `Ok(None)` only when the configuration file (and any default legacy fallbacks)
 /// are absent (`Status::NOT_FOUND`). Parse, version, TPM measurement, and I/O errors remain fatal.
 pub fn load_if_present(options: &SproutOptions) -> Result<Option<RootConfiguration>> {
-    // Load the raw configuration from the sprout config file.
+    // Load the raw configuration from the PhiLia093 config file.
     let Some(content) = load_raw_config_if_present(options)? else {
         return Ok(None);
     };
     parse_config(&content).map(Some)
 }
 
-/// Loads the [RootConfiguration] for Sprout, failing if no configuration file exists.
+/// Loads the [RootConfiguration] for PhiLia093, failing if no configuration file exists.
 pub fn load(options: &SproutOptions) -> Result<RootConfiguration> {
     match load_if_present(options)? {
         Some(config) => Ok(config),
@@ -163,7 +163,8 @@ pub fn load(options: &SproutOptions) -> Result<RootConfiguration> {
 
 fn parse_config(content: &[u8]) -> Result<RootConfiguration> {
     // Parse the raw configuration into a toml::Value which can represent any TOML file.
-    let value: Value = toml::from_slice(content).context("unable to parse sprout config file")?;
+    let value: Value =
+        toml::from_slice(content).context("unable to parse PhiLia093 config file")?;
 
     // Check the version of the configuration without parsing the full configuration.
     let version = value
@@ -187,7 +188,7 @@ fn parse_config(content: &[u8]) -> Result<RootConfiguration> {
     let config: RootConfiguration = serde_ignored::deserialize(value, |path| {
         warn!("ignoring unknown configuration key: {}", key_path(&path));
     })
-    .context("unable to parse sprout.toml file")?;
+    .context("unable to parse philia093.toml file")?;
 
     // Warn about declarations that configure more than one kind, as only one is used.
     warn_multiple_kinds(&config);
