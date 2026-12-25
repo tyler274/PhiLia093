@@ -12,6 +12,7 @@
 #   4. raidz1-degraded:        3-disk RAIDZ1 with disk 0 missing -> degraded parity reconstruction
 #   5. snapshot-boot:          `snapshot = "snap1"` boots pre-mutation snapshot entry over live
 #   6. missing-pool-fallback:  Missing ZFS pool falls back to Stage-1 FAT32 ESP `\loader`
+#   7. rebuild-gen-rollback:   `elysian-rebuild-gen-42` rollback snapshot boots pre-mutation gen
 #
 # Usage: ./hack/dev/run/zfs-smoke.sh [profile]
 # Run inside `nix develop` if qemu-system-x86_64, parted, or OVMF firmware are not on PATH.
@@ -360,4 +361,42 @@ run_case "missing-pool-fallback" \
 	"unable to open ZFS boot source" \
 	"LOAD_OPTIONS=zfs.smoke=fallback"
 
-echo "OK: all 6 live OVMF boot-from-ZFS smoke cases passed"
+# 7. Read-only `elysian-rebuild-gen-42` rollback snapshot boots prior generation over live.
+cat >"${WORKDIR}/gen42.conf" <<'EOF'
+title PhiLia093 ZFS Rollback Gen 42
+efi /boot/zfs-payload.efi
+options zfs.smoke=gen42
+EOF
+cat >"${WORKDIR}/gen43.conf" <<'EOF'
+title PhiLia093 ZFS Live Gen 43
+efi /boot/zfs-payload.efi
+options zfs.smoke=gen43-live
+EOF
+cat >"${WORKDIR}/gen42.toml" <<'EOF'
+version = 1
+
+[options]
+menu-timeout = 0
+
+[zfs]
+pool = "rpool"
+snapshot = "elysian-rebuild-gen-42"
+auto-entries = true
+EOF
+"${ZFS_TOOL}" \
+	--pool rpool \
+	--topology single \
+	--out-dir "${WORKDIR}/disks" \
+	--prefix gen42 \
+	--file "/loader/entries/zfs-gen.conf=${WORKDIR}/gen42.conf" \
+	--file "/boot/zfs-payload.efi=${PAYLOAD_EFI}" \
+	--snapshot elysian-rebuild-gen-42 \
+	--post-file "/loader/entries/zfs-gen.conf=${WORKDIR}/gen43.conf" >/dev/null
+make_esp_image "${WORKDIR}/esp-gen42.img" "${WORKDIR}/gen42.toml"
+run_case "rebuild-gen-rollback" \
+	"${WORKDIR}/esp-gen42.img" \
+	"ZFS boot root resolved: zfs:rpool@elysian-rebuild-gen-42:/" \
+	"LOAD_OPTIONS=zfs.smoke=gen42" \
+	"${WORKDIR}/disks/gen42-disk0.img"
+
+echo "OK: all 7 live OVMF boot-from-ZFS smoke cases passed"

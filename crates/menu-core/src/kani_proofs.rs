@@ -1,9 +1,11 @@
 //! Fast, zero-`kani::assume` bounded model-checking proofs for `philia093-menu-core`.
 
 use crate::{
-    ConsoleAvailability, LayoutMetrics, LayoutRequest, MenuBackendKind, MenuKey, MenuOutcome,
-    MenuPalette, MenuScaleMode, MenuState, MenuThemeId, RequestedMenuStyle, choose_menu_backend,
-    compute_scale, parse_hex_rgb, scroll_window,
+    ConsoleAvailability, EacEnforcementOutcome, EacRuntimeObservations, EacRuntimePolicy,
+    LayoutMetrics, LayoutRequest, MenuBackendKind, MenuKey, MenuOutcome, MenuPalette,
+    MenuScaleMode, MenuState, MenuThemeId, RequestedMenuStyle, RollbackMenuAction,
+    RollbackMenuEntry, RollbackSubmenuState, choose_menu_backend, compute_scale,
+    evaluate_eac_runtime, parse_hex_rgb, scroll_window, verify_karl_handoff_slot,
 };
 use alloc::string::String;
 use alloc::vec;
@@ -125,4 +127,94 @@ fn parse_hex_rgb_rejects_short_and_non_hex() {
     assert_eq!(parsed.r, b0);
     assert_eq!(parsed.g, b1);
     assert_eq!(parsed.b, 0x0f);
+}
+
+#[kani::proof]
+fn eac_enforce_never_passes_with_missing_invariant() {
+    let policy = EacRuntimePolicy {
+        enabled: true,
+        enforce: true,
+        require_secure_boot: true,
+        require_tpm_pcr_policy: true,
+        required_pcr_mask: kani::any(),
+        require_dma_lock: true,
+        require_karl: true,
+        min_blocklist_epoch: kani::any(),
+    };
+    let obs = EacRuntimeObservations {
+        secure_boot_enforcing: kani::any(),
+        tpm2_pcr_banks: kani::any(),
+        observed_pcr_mask: kani::any(),
+        dma_locked: kani::any(),
+        karl_boot_gen: kani::any(),
+        karl_seed_commitment: kani::any(),
+        blocklist_loaded: kani::any(),
+        blocklist_epoch: kani::any(),
+        cmdline_override_requested: kani::any(),
+    };
+    if let Ok(outcome) = evaluate_eac_runtime(&policy, &obs) {
+        assert_eq!(outcome, EacEnforcementOutcome::Enforced);
+        assert!(!obs.cmdline_override_requested);
+        assert!(obs.secure_boot_enforcing);
+        assert!(obs.tpm2_pcr_banks != 0);
+        assert!((obs.observed_pcr_mask & policy.required_pcr_mask) == policy.required_pcr_mask);
+        assert!(obs.dma_locked);
+        assert!(obs.karl_boot_gen != 0);
+        assert!(obs.karl_seed_commitment != 0);
+        if policy.min_blocklist_epoch > 0 {
+            assert!(obs.blocklist_loaded);
+            assert!(obs.blocklist_epoch >= policy.min_blocklist_epoch);
+        }
+    }
+}
+
+#[kani::proof]
+fn karl_slot_validator_rejects_partial_pairs() {
+    let boot_gen: u32 = kani::any();
+    let seed: u64 = kani::any();
+    match verify_karl_handoff_slot(boot_gen, seed) {
+        Ok(present) => {
+            assert_eq!(present, boot_gen != 0);
+            assert_eq!(boot_gen == 0, seed == 0);
+        }
+        Err(_) => {
+            assert_ne!(boot_gen == 0, seed == 0);
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn rollback_submenu_navigation_stays_in_bounds() {
+    let g0: u64 = kani::any();
+    let g1: u64 = kani::any();
+    let mut state = RollbackSubmenuState::new(vec![
+        RollbackMenuEntry {
+            generation: g0,
+            snapshot_name: String::from("a"),
+            root_uri: String::from("zfs:rpool@a:/"),
+            creation_txg: 1,
+        },
+        RollbackMenuEntry {
+            generation: g1,
+            snapshot_name: String::from("b"),
+            root_uri: String::from("zfs:rpool@b:/"),
+            creation_txg: 2,
+        },
+    ]);
+    assert!(state.len() <= 2);
+    let key_sel: u8 = kani::any();
+    let key = match key_sel % 6 {
+        0 => MenuKey::Up,
+        1 => MenuKey::Down,
+        2 => MenuKey::Home,
+        3 => MenuKey::End,
+        4 => MenuKey::Escape,
+        _ => MenuKey::Enter,
+    };
+    let action = state.handle_key(key, 2);
+    assert!(state.selected() < state.len());
+    if let RollbackMenuAction::ConfirmBoot { index, generation } = action {
+        assert_eq!(state.entries()[index].generation, generation);
+    }
 }

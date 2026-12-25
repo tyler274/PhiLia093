@@ -836,11 +836,16 @@ fn render_frame(
             );
         }
         MenuMode::Profiles { parent_index, .. } => {
-            let parent_title = entries
-                .get(*parent_index)
-                .map(|e| e.title())
-                .unwrap_or("UKI");
-            let strip = format!("< Back  |  Profiles: {}", parent_title);
+            let parent = entries.get(*parent_index);
+            let is_rollback = parent.is_some_and(|e| {
+                e.sort_name() == crate::generators::zfs_rollback::ZFS_ROLLBACK_GROUP_KEY
+            });
+            let strip = if is_rollback {
+                String::from("< Back  |  ZFS Rollback Snapshots")
+            } else {
+                let parent_title = parent.map(|e| e.title()).unwrap_or("UKI");
+                format!("< Back  |  Profiles: {}", parent_title)
+            };
             draw_text(
                 fb,
                 inner_x,
@@ -1029,7 +1034,19 @@ fn render_frame(
         _ => match state.remaining_ms() {
             Some(ms) => format!("Boot in {} s.", ms.div_ceil(1000)),
             None if matches!(state.mode(), MenuMode::Profiles { .. }) => {
-                String::from("Left/Esc Back  Enter Boot Profile")
+                let is_rollback = match state.mode() {
+                    MenuMode::Profiles { parent_index, .. } => {
+                        entries.get(*parent_index).is_some_and(|e| {
+                            e.sort_name() == crate::generators::zfs_rollback::ZFS_ROLLBACK_GROUP_KEY
+                        })
+                    }
+                    _ => false,
+                };
+                if is_rollback {
+                    String::from("Left/Esc Back  Enter Boot Snapshot")
+                } else {
+                    String::from("Left/Esc Back  Enter Boot Profile")
+                }
             }
             None if matches!(state.mode(), MenuMode::Search { .. }) => {
                 String::from("Type to filter  Enter Boot  Esc Clear")

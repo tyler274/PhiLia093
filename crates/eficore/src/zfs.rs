@@ -4,10 +4,12 @@ use anyhow::{Context, Result, anyhow};
 use core::sync::atomic::{AtomicBool, Ordering};
 use philia093_bls::{PeImage, ReadAt, read_pe_with_limit};
 pub use philia093_zfs::{
-    BlockDevice, DatasetKey, OpenedDataset, ZfsError, ZfsPool, ZfsUri, ZfsVdev, ZplDirEntry,
-    ZplFilesystem, ZplNodeType, format_zfs_root, is_zfs_uri, join_zfs_path, normalize_zfs_path,
-    open_pool_from_devices, path_exists as zpl_path_exists, read_dir_optional, read_file_bytes,
-    read_file_exact_at, resolve_dataset_spec, split_parent,
+    BlockDevice, DatasetKey, MAX_ROLLBACK_ENVIRONMENTS, OpenedDataset, REBUILD_GEN_SNAPSHOT_PREFIX,
+    RollbackBootEnv, ZfsError, ZfsPool, ZfsUri, ZfsVdev, ZplDirEntry, ZplFilesystem, ZplNodeType,
+    collect_rollback_envs, enumerate_rollback_boot_envs, format_zfs_root, is_zfs_uri,
+    join_zfs_path, normalize_zfs_path, open_pool_from_devices, parse_rebuild_generation,
+    path_exists as zpl_path_exists, read_dir_optional, read_file_bytes, read_file_exact_at,
+    resolve_dataset_spec, split_parent,
 };
 use uefi::Handle;
 use uefi::boot::SearchType;

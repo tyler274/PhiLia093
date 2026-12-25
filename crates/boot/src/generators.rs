@@ -19,6 +19,9 @@ pub mod list;
 /// The matrix generator.
 pub mod matrix;
 
+/// Read-only OpenZFS `elysian-rebuild-gen-*` rollback snapshot generator.
+pub mod zfs_rollback;
+
 /// Runs the generator kind specified by the `generator` option.
 fn generate_base(
     context: Rc<SproutContext>,
