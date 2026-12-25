@@ -7,7 +7,7 @@ pub mod linux {
 }
 
 /// These GUIDs were created by Edera to support Xen loading data
-/// from Sprout and other EFI bootloaders.
+/// from PhiLia093 and other EFI bootloaders.
 pub mod xen {
     use uefi::{Guid, guid};
 

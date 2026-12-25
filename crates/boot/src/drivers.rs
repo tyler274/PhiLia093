@@ -25,7 +25,7 @@ use uefi::{Handle, Identify};
 /// Loads the driver specified by the `driver` declaration.
 fn load_driver(context: Rc<SproutContext>, driver: &DriverDeclaration) -> Result<()> {
     // Acquire the handle and device path of the loaded image.
-    let sprout_image = uefi::boot::image_handle();
+    let philia093_image = uefi::boot::image_handle();
 
     // Resolve the path to the driver image.
     let resolved = eficore::path::resolve_path(
@@ -35,7 +35,7 @@ fn load_driver(context: Rc<SproutContext>, driver: &DriverDeclaration) -> Result
     .context("unable to resolve path to driver")?;
 
     // Create an image load request with the current image and the resolved path.
-    let request = ImageLoadRequest::new(sprout_image, ImageSource::ResolvedPath(&resolved));
+    let request = ImageLoadRequest::new(philia093_image, ImageSource::ResolvedPath(&resolved));
 
     // Load the driver image using the image loader support module.
     // It will determine if the image needs to be loaded via the shim or can be loaded directly.
@@ -48,7 +48,7 @@ fn load_driver(context: Rc<SproutContext>, driver: &DriverDeclaration) -> Result
         }
     });
 
-    // Start the driver image, this is expected to return control to sprout.
+    // Start the driver image, this is expected to return control to philia093.
     // There is no guarantee that the driver will actually return control as it is
     // just a standard EFI image.
     uefi::boot::start_image(*unload_guard).context("unable to start driver image")?;

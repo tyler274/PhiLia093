@@ -38,7 +38,7 @@ pub struct GeneratorDeclaration {
     pub matrix: Option<MatrixConfiguration>,
     /// BLS generator configuration.
     /// BLS allows you to pass a filesystem path that contains a set of BLS entries.
-    /// It will generate a sprout entry for every supported BLS entry.
+    /// It will generate a philia093 entry for every supported BLS entry.
     #[serde(default)]
     pub bls: Option<BlsConfiguration>,
     /// List generator configuration.

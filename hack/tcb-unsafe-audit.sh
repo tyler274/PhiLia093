@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Audits Sprout's Trusted Computing Base (TCB) and `#![forbid(unsafe_code)]` boundary:
+# Audits PhiLia093's Trusted Computing Base (TCB) and `#![forbid(unsafe_code)]` boundary:
 #   1. Verifies every pure-safe crate (`bls`, `build`, `config`, `menu-core`, `parsing`,
 #      `philia093`, `zfs`, `nixos-tool`, `boot` library, `eficore`) declares
 #      `#![forbid(unsafe_code)]` in its crate root.
@@ -110,7 +110,7 @@ scan_rs_file() {
 	' "${1}"
 }
 
-echo "Sprout TCB & #![forbid(unsafe_code)] Audit"
+echo "PhiLia093 TCB & #![forbid(unsafe_code)] Audit"
 echo "-----------------------------------------"
 
 safe_loc_total=0

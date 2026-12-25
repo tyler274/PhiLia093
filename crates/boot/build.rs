@@ -1,6 +1,6 @@
 use philia093_build::{generate_logo_module, generate_sbat_module};
 
-/// Build script entry point for Sprout.
+/// Build script entry point for PhiLia093.
 fn main() {
     // Generate the sbat.generated.rs file.
     generate_sbat_module();

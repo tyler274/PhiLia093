@@ -15,7 +15,7 @@ use uefi::{
     proto::media::fs::SimpleFileSystem,
 };
 
-/// A unified kernel image that was found, with the metadata Sprout reads.
+/// A unified kernel image that was found, with the metadata PhiLia093 reads.
 pub struct UkiFile {
     /// The name of the file, such as `fedora+3.efi`.
     pub file_name: String,

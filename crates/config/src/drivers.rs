@@ -2,7 +2,7 @@ use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
 /// Declares a driver configuration.
-/// Drivers allow extending the functionality of Sprout.
+/// Drivers allow extending the functionality of PhiLia093.
 /// Drivers are loaded at runtime and can provide extra functionality like filesystem support.
 /// Drivers are loaded by their name, which is used to reference them in other concepts.
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]

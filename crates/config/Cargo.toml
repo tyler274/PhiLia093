@@ -1,6 +1,6 @@
 [package]
 name = "philia093-config"
-description = "Sprout Configuration"
+description = "PhiLia093 Configuration"
 readme = "README.md"
 license.workspace = true
 version.workspace = true

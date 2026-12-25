@@ -19,16 +19,16 @@ const CONTEXT_FINALIZE_ITERATION_LIMIT: usize = 100;
 /// so this stops it from using up all memory before the iteration limit is reached.
 const CONTEXT_FINALIZE_VALUE_LENGTH_LIMIT: usize = 64 * 1024;
 
-/// Declares a root context for Sprout.
-/// This contains data that needs to be shared across Sprout.
+/// Declares a root context for PhiLia093.
+/// This contains data that needs to be shared across PhiLia093.
 pub struct RootContext {
-    /// The actions that are available in Sprout.
+    /// The actions that are available in PhiLia093.
     actions: BTreeMap<String, ActionDeclaration>,
-    /// The device path of the loaded Sprout image.
+    /// The device path of the loaded PhiLia093 image.
     loaded_image_path: Option<Box<DevicePath>>,
     /// Platform timer started at the beginning of the boot process.
     timer: PlatformTimer,
-    /// The global options of Sprout.
+    /// The global options of PhiLia093.
     options: SproutOptions,
 }
 
@@ -49,12 +49,12 @@ impl RootContext {
         }
     }
 
-    /// Access the actions configured inside Sprout.
+    /// Access the actions configured inside PhiLia093.
     pub fn actions(&self) -> &BTreeMap<String, ActionDeclaration> {
         &self.actions
     }
 
-    /// Access the actions configured inside Sprout mutably for modification.
+    /// Access the actions configured inside PhiLia093 mutably for modification.
     pub fn actions_mut(&mut self) -> &mut BTreeMap<String, ActionDeclaration> {
         &mut self.actions
     }
@@ -64,25 +64,25 @@ impl RootContext {
         &self.timer
     }
 
-    /// Access the device path of the loaded Sprout image.
+    /// Access the device path of the loaded PhiLia093 image.
     pub fn loaded_image_path(&self) -> Result<&DevicePath> {
         self.loaded_image_path
             .as_deref()
             .ok_or_else(|| anyhow!("no loaded image path"))
     }
 
-    /// Access the global Sprout options.
+    /// Access the global PhiLia093 options.
     pub fn options(&self) -> &SproutOptions {
         &self.options
     }
 }
 
-/// A context of Sprout. This is passed around different parts of Sprout and represents
+/// A context of PhiLia093. This is passed around different parts of PhiLia093 and represents
 /// a [RootContext] which is data that is shared globally, and [SproutContext] which works
 /// sort of like a tree of values. You can cheaply clone a [SproutContext] and modify it with
 /// new values, which override the values of contexts above it.
 ///
-/// This is a core part of the value mechanism in Sprout which makes templating possible.
+/// This is a core part of the value mechanism in PhiLia093 which makes templating possible.
 pub struct SproutContext {
     root: Rc<RootContext>,
     parent: Option<Rc<SproutContext>>,
@@ -175,7 +175,7 @@ impl SproutContext {
 
     /// Freezes this context into a [Rc] which makes it possible to cheaply clone
     /// and makes it less easy to modify a context. This can be used to pass the context
-    /// to various other parts of Sprout and ensure it won't be modified. Instead, once
+    /// to various other parts of PhiLia093 and ensure it won't be modified. Instead, once
     /// a context is frozen, it should be [self.fork]'d to be modified.
     pub fn freeze(self) -> Rc<SproutContext> {
         Rc::new(self)

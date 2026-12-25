@@ -48,7 +48,7 @@ pub fn stdout_handle() -> Option<Handle> {
 
 /// Open the protocol `P` on `handle` without taking it from the firmware.
 /// An exclusive open makes the firmware disconnect every driver that is using the protocol,
-/// which for a disk or a partition would remove the filesystem Sprout is running from.
+/// which for a disk or a partition would remove the filesystem PhiLia093 is running from.
 pub fn open_shared<P: ProtocolPointer + ?Sized>(handle: Handle) -> uefi::Result<ScopedProtocol<P>> {
     // SAFETY: The protocols opened this way are only used from this thread, and the firmware
     // keeps them installed for as long as they are open.

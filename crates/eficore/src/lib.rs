@@ -1,5 +1,5 @@
-//! Sprout EFI core.
-//! This crate provides core EFI functionality for Sprout.
+//! PhiLia093 EFI core.
+//! This crate provides core EFI functionality for PhiLia093.
 
 // For some reason this triggers, and I can't figure out why.
 #![allow(rustdoc::bare_urls)]
@@ -75,7 +75,7 @@ pub mod env;
 pub mod framebuffer;
 /// Support code for the media loader protocol.
 pub mod media_loader;
-/// setup: Code that initializes the UEFI environment for Sprout.
+/// setup: Code that initializes the UEFI environment for PhiLia093.
 pub mod setup;
 /// Support code for EFI variables.
 pub mod variables;

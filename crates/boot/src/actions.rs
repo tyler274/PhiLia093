@@ -12,7 +12,7 @@ pub mod print;
 /// Execute the action specified by `name` which should be stored in the
 /// root context of the provided `context`. This function may not return
 /// if the provided action executes an operating system or an EFI application
-/// that does not return control to sprout.
+/// that does not return control to philia093.
 pub fn execute(context: Rc<SproutContext>, name: impl AsRef<str>) -> Result<()> {
     // Retrieve the action from the root context.
     let Some(action) = context.root().actions().get(name.as_ref()) else {

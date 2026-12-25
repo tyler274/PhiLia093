@@ -19,7 +19,7 @@ pub mod linux;
 /// windows: autodetect and configure Windows boot configurations.
 pub mod windows;
 
-/// Find the filesystems that systemd-boot reads BLS entries from: the partition that Sprout
+/// Find the filesystems that systemd-boot reads BLS entries from: the partition that PhiLia093
 /// was loaded from, and the extended boot loader partition of the same disk.
 fn strict_bls_sources(loaded_image_path: &DevicePath) -> (Option<Handle>, Option<Handle>) {
     let own = eficore::handle::open_shared::<LoadedImage>(uefi::boot::image_handle())
@@ -38,7 +38,7 @@ fn strict_bls_sources(loaded_image_path: &DevicePath) -> (Option<Handle>, Option
 
 /// Generate a [RootConfiguration] based on the environment.
 /// Intakes a `config` to use as the basis of the autoconfiguration.
-/// With `strict`, only the partition Sprout was loaded from and the extended boot loader
+/// With `strict`, only the partition PhiLia093 was loaded from and the extended boot loader
 /// partition of its disk are read for BLS entries, as one generator, like systemd-boot does.
 pub fn autoconfigure(
     config: &mut RootConfiguration,
@@ -55,7 +55,7 @@ pub fn autoconfigure(
     } else {
         (None, None)
     };
-    // The device path of the partition of Sprout, which names the strict generator.
+    // The device path of the partition of PhiLia093, which names the strict generator.
     let mut own_root: Option<Box<DevicePath>> = None;
     // Whether either of the partitions has BLS entries, in strict mode.
     let mut strict_found = false;
@@ -139,7 +139,7 @@ pub fn autoconfigure(
         }
     }
 
-    // In strict mode, one generator reads both partitions, with the root of Sprout's partition.
+    // In strict mode, one generator reads both partitions, with the root of PhiLia093's partition.
     if strict && strict_found {
         match own_root {
             Some(root) => {
@@ -148,7 +148,7 @@ pub fn autoconfigure(
                 }
             }
             None => warn!(
-                "found BLS entries, but not the partition that Sprout was loaded from, \
+                "found BLS entries, but not the partition that PhiLia093 was loaded from, \
                  so none are used in strict mode"
             ),
         }

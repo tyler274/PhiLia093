@@ -4,10 +4,10 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-/// The PE sections of a unified kernel image that Sprout reads.
+/// The PE sections of a unified kernel image that PhiLia093 reads.
 pub const UKI_SECTIONS: [&str; 4] = [".osrel", ".cmdline", ".uname", ".profile"];
 
-/// The PE sections of a unified kernel image addon that Sprout reads.
+/// The PE sections of a unified kernel image addon that PhiLia093 reads.
 pub const ADDON_SECTIONS: [&str; 2] = [".cmdline", ".sbat"];
 
 /// The most profiles that are read from a unified kernel image.
