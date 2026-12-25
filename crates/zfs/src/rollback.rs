@@ -3,13 +3,13 @@
 //! Strictly read-only: enumerates generation snapshots from pool metadata without
 //! performing writes, rollbacks, holds, or destroys.
 
-use alloc::format;
-use alloc::string::{String, ToString};
+use alloc::borrow::Cow;
+use alloc::string::String;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, anyhow};
 use elysia_zfs::{BlockDevice, SnapshotInfo, ZfsPool};
 
-use crate::format_zfs_root;
+use crate::{ZFS_PATH_SEP, ZFS_URI_PREFIX};
 
 /// Canonical snapshot name prefix emitted by `elysian-rebuild`.
 pub const REBUILD_GEN_SNAPSHOT_PREFIX: &str = "elysian-rebuild-gen-";
@@ -36,16 +36,28 @@ pub struct RollbackBootEnv {
     pub guid: u64,
 }
 
+/// Byte-level parser shared by [`parse_rebuild_generation`] and Kani proofs.
+pub(crate) fn parse_rebuild_generation_bytes(bytes: &[u8]) -> Option<u64> {
+    let digits = bytes.strip_prefix(REBUILD_GEN_SNAPSHOT_PREFIX.as_bytes())?;
+    if digits.is_empty() {
+        return None;
+    }
+    let mut acc = 0u64;
+    for &b in digits {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        acc = acc.checked_mul(10)?.checked_add((b - b'0') as u64)?;
+    }
+    Some(acc)
+}
+
 /// Strictly parses an `elysian-rebuild-gen-<N>` snapshot name, returning `N`.
 ///
 /// Rejects empty suffixes, non-ASCII-digit characters, signs, whitespace, and `u64` overflow.
 #[must_use]
 pub fn parse_rebuild_generation(snapshot_name: &str) -> Option<u64> {
-    let digits = snapshot_name.strip_prefix(REBUILD_GEN_SNAPSHOT_PREFIX)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse::<u64>().ok()
+    parse_rebuild_generation_bytes(snapshot_name.as_bytes())
 }
 
 /// Filters, deduplicates, sorts (newest generation first), and bounds `snapshots`
@@ -58,11 +70,11 @@ pub fn collect_rollback_envs(
     max_entries: usize,
 ) -> Vec<RollbackBootEnv> {
     let limit = max_entries.min(MAX_ROLLBACK_ENVIRONMENTS);
-    if limit == 0 {
+    if limit == 0 || snapshots.is_empty() {
         return Vec::new();
     }
 
-    let base_spec = match dataset.map(str::trim).filter(|s| !s.is_empty()) {
+    let base_spec: Cow<'_, str> = match dataset.map(str::trim).filter(|s| !s.is_empty()) {
         Some(ds) => {
             let trimmed = ds.trim_matches('/');
             if trimmed == pool_name
@@ -70,12 +82,16 @@ pub fn collect_rollback_envs(
                     .strip_prefix(pool_name)
                     .is_some_and(|rest| rest.starts_with('/'))
             {
-                trimmed.to_string()
+                Cow::Borrowed(trimmed)
             } else {
-                format!("{}/{}", pool_name, trimmed)
+                let mut s = String::with_capacity(pool_name.len() + 1 + trimmed.len());
+                s.push_str(pool_name);
+                s.push('/');
+                s.push_str(trimmed);
+                Cow::Owned(s)
             }
         }
-        None => pool_name.to_string(),
+        None => Cow::Borrowed(pool_name),
     };
 
     // Filter, sort, dedup, and truncate lightweight Copy candidates BEFORE allocating
@@ -100,8 +116,18 @@ pub fn collect_rollback_envs(
 
     let mut envs = Vec::with_capacity(candidates.len());
     for (snap, generation) in candidates {
-        let dataset_spec = format!("{}@{}", base_spec, snap.name);
-        let root_uri = format_zfs_root(&dataset_spec);
+        let spec_len = base_spec.len() + 1 + snap.name.len();
+        let mut dataset_spec = String::with_capacity(spec_len);
+        dataset_spec.push_str(&base_spec);
+        dataset_spec.push('@');
+        dataset_spec.push_str(&snap.name);
+
+        let mut root_uri =
+            String::with_capacity(ZFS_URI_PREFIX.len() + spec_len + ZFS_PATH_SEP.len());
+        root_uri.push_str(ZFS_URI_PREFIX);
+        root_uri.push_str(&dataset_spec);
+        root_uri.push_str(ZFS_PATH_SEP);
+
         envs.push(RollbackBootEnv {
             generation,
             snapshot_name: snap.name.clone(),
@@ -153,6 +179,7 @@ pub fn enumerate_rollback_boot_envs<D: BlockDevice>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
     use alloc::vec;
 
     fn make_snap(name: &str, txg: u64, time: u64, guid: u64) -> SnapshotInfo {
