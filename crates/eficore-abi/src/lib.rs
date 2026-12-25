@@ -32,6 +32,9 @@ pub mod logger;
 /// Raw UEFI `LoadFile2` media loader protocol registration.
 pub mod media_loader;
 
+/// Narrow x86_64 `ExitBootServices` + Multiboot2 handover trampoline.
+pub mod multiboot2;
+
 /// ACPI DMA-table probing and PhiLia093 binary configuration table installation.
 pub mod philia;
 

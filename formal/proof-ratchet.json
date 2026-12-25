@@ -11,5 +11,5 @@
   "max_loom_ungated_files": 0,
   "min_pure_safe_pct": 90.0,
   "max_tcb_pct": 10.0,
-  "max_uefi_unsafe_tokens": 111
+  "max_uefi_unsafe_tokens": 112
 }

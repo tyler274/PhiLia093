@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/multiboot2_action_invariants.rs"
+targets = [
+  "crates/config/src/actions/multiboot2.rs",
+  "crates/eficore-abi/src/multiboot2.rs",
+  "crates/boot/src/actions/multiboot2.rs",
+]
+symbols = [
+  "Multiboot2Configuration",
+  "Multiboot2HandoverLatch",
+  "multiboot2_secure_boot_allowed",
+  "exit_boot_services_and_jump",
+  "multiboot2",
+]
+binding = "model-bound"

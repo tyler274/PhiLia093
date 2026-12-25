@@ -313,6 +313,34 @@ edera.kernel-options = ["console=hvc0"]
 When a TPM is present, the Xen options and dom0 command line are measured into PCR 12, the kernel into
 PCR 11, and the initrd into PCR 9.
 
+### `multiboot2`
+
+Loads a Multiboot2-compliant kernel image (and optional boot modules), validates the Multiboot2 header,
+measures payloads into TPM PCRs 11, 12, and 9, builds an 8-byte-aligned boot information structure, and
+exits UEFI Boot Services on `x86_64` to jump to the kernel entry point with `EAX = 0x36D76289` and
+`EBX = boot_info_pa`. Returns a safe unsupported error on `aarch64`.
+
+```toml
+[actions.mb2-kernel]
+multiboot2.path = "\\boot\\kernel.bin"
+multiboot2.cmdline = ["console=ttyS0"]
+multiboot2.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+```
+
+| Key                          | Type            | Default | Meaning                                                                 |
+|------------------------------|-----------------|---------|-------------------------------------------------------------------------|
+| `path`                       | string          |         | Path to the Multiboot2 kernel image. Required.                          |
+| `cmdline`                    | list of strings | `[]`    | Joined with spaces and emitted as the Multiboot2 cmdline tag.           |
+| `modules`                    | list of tables  | `[]`    | Optional `{ path, cmdline }` boot modules advertised as module tags.    |
+| `sha256`                     | string          |         | Optional 64-hex SHA-256 digest pinning the kernel image.                |
+| `require-verified-signature` | boolean         | `true`  | Require cryptographic verification or pinned `sha256` under Secure Boot. |
+
+Notes:
+
+- Enforcing Secure Boot fails closed unless both a verified signature and a pinned `sha256` digest are present.
+- Enabled (non-enforcing) Secure Boot requires either a verified signature or a pinned `sha256` digest.
+- Unverified Multiboot2 images are permitted only when Secure Boot is disabled.
+
 ## `entries`
 
 An entry is something the user can pick from the menu. The table name identifies it.
