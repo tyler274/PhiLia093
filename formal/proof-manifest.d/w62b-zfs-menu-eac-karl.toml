@@ -1,0 +1,21 @@
+[[entry]]
+proof = "formal/verus/zfs_menu_eac_karl_invariants.rs"
+targets = [
+  "crates/philia093/src/lib.rs",
+  "crates/zfs/src/rollback.rs",
+  "crates/menu-core/src/rollback.rs",
+  "crates/menu-core/src/eac_runtime.rs",
+  "crates/boot/src/generators/zfs_rollback.rs",
+]
+symbols = [
+  "KARL_HANDOFF_OFFSET",
+  "BootHandoffContract",
+  "parse_rebuild_generation",
+  "collect_rollback_envs",
+  "RollbackSubmenuState",
+  "AtomicRollbackSelection",
+  "evaluate_eac_runtime",
+  "verify_karl_handoff_slot",
+  "entries_from_rollback_envs",
+]
+binding = "model-bound"

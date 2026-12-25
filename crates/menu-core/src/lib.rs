@@ -14,7 +14,9 @@ extern crate alloc;
 pub mod attestation;
 pub mod badges;
 pub mod console_fallback;
+pub mod eac_runtime;
 pub mod layout;
+pub mod rollback;
 pub mod state;
 pub mod theme;
 
@@ -26,8 +28,18 @@ pub use badges::{BadgeInput, BadgeKind, EntryBadge, classify_badges};
 pub use console_fallback::{
     ConsoleAvailability, MenuBackendKind, MenuBackendPlan, RequestedMenuStyle, choose_menu_backend,
 };
+pub use eac_runtime::{
+    EAC_WARN_BLOCKLIST_EPOCH, EAC_WARN_CMDLINE_OVERRIDE, EAC_WARN_DMA_UNLOCKED,
+    EAC_WARN_KARL_MISSING, EAC_WARN_PCR_MASK, EAC_WARN_SECURE_BOOT, EAC_WARN_TPM2_ABSENT,
+    EacEnforcementError, EacEnforcementOutcome, EacRuntimeObservations, EacRuntimePolicy,
+    evaluate_eac_runtime, verify_karl_handoff_slot,
+};
 pub use layout::{
     HEADER_GAP_CELLS, LayoutMetrics, LayoutRequest, MenuScaleMode, compute_scale, scroll_window,
+};
+pub use rollback::{
+    AtomicRollbackSelection, MAX_ROLLBACK_MENU_ENTRIES, RollbackMenuAction, RollbackMenuEntry,
+    RollbackSubmenuState,
 };
 pub use state::{
     MAX_CMDLINE_LEN, MAX_SEARCH_LEN, MenuEntryMeta, MenuKey, MenuMode, MenuOutcome, MenuState,

@@ -19,6 +19,12 @@ pub use elysia_zfs::{
     compare_uberblocks, probe_vdev,
 };
 
+pub mod rollback;
+pub use rollback::{
+    MAX_ROLLBACK_ENVIRONMENTS, REBUILD_GEN_SNAPSHOT_PREFIX, RollbackBootEnv, collect_rollback_envs,
+    enumerate_rollback_boot_envs, parse_rebuild_generation,
+};
+
 /// URI prefix identifying a file or directory on a read-only OpenZFS dataset or snapshot.
 pub const ZFS_URI_PREFIX: &str = "zfs:";
 

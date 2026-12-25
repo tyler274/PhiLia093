@@ -53,6 +53,11 @@ pub const PHILIA_HANDOFF_GUID_BYTES: [u8; 16] = [
 /// Exact byte length of the serialized v1 [`BootHandoffContract`] wire table.
 pub const PHILIA_HANDOFF_BINARY_LEN: usize = 64;
 
+/// Byte offset of the Boot-Generation KARL/FG-KASLR handoff slot inside `PL093HND`.
+pub const KARL_HANDOFF_OFFSET: usize = 48;
+/// Byte length of the KARL/FG-KASLR handoff slot (`48..60`, immediately before CRC-32 at `60..64`).
+pub const KARL_HANDOFF_LEN: usize = 12;
+
 /// Wire flag bit indicating pre-boot DMA protection is actively locked.
 pub const HANDOFF_FLAG_DMA_LOCKED: u8 = 0x01;
 /// Wire flag bit indicating AMD SKINIT DRTM launch was engaged.
@@ -562,6 +567,9 @@ pub enum ContractError {
     },
     /// Reserved fields or undefined flag bits were non-zero.
     InvalidReservedBits,
+    /// Boot-Generation KARL/FG-KASLR slot was partially populated (only one of
+    /// `karl_boot_gen` or `karl_seed_commitment` was non-zero).
+    InvalidKarlHandoff,
     /// An encoded enum discriminant is not valid in schema version 1.
     InvalidEnumDiscriminant,
 }
@@ -606,6 +614,15 @@ pub struct BootHandoffContract {
     /// Presence of `IVRS` or `DMAR` only indicates firmware advertised an IOMMU table; it does
     /// not prove pre-boot DMA protection is locked.
     pub acpi_table_flags: u32,
+    /// Boot-generation counter bound to the KARL/FG-KASLR handoff slot (`0` when unset).
+    ///
+    /// Stored in wire bytes `48..52`. Must be paired with a non-zero
+    /// [`Self::karl_seed_commitment`] whenever set.
+    pub karl_boot_gen: u32,
+    /// Truncated non-secret commitment over the KARL/FG-KASLR boot seed (`0` when unset).
+    ///
+    /// Stored in wire bytes `52..60`. Raw CSPRNG seed material is never placed in `PL093HND`.
+    pub karl_seed_commitment: u64,
 }
 
 impl BootHandoffContract {
@@ -630,7 +647,32 @@ impl BootHandoffContract {
             driver_blocklist_loaded: false,
             driver_blocklist_epoch: 0,
             acpi_table_flags: 0,
+            karl_boot_gen: 0,
+            karl_seed_commitment: 0,
         }
+    }
+
+    /// Records the Boot-Generation KARL/FG-KASLR handoff slot inside bytes `48..60`.
+    ///
+    /// Passing `(0, 0)` clears the slot (legacy v1 compatible). Passing only one non-zero
+    /// field fails closed with [`ContractError::InvalidKarlHandoff`].
+    pub const fn record_karl_handoff(
+        &mut self,
+        boot_gen: u32,
+        seed_commitment: u64,
+    ) -> Result<(), ContractError> {
+        if (boot_gen == 0) != (seed_commitment == 0) {
+            return Err(ContractError::InvalidKarlHandoff);
+        }
+        self.karl_boot_gen = boot_gen;
+        self.karl_seed_commitment = seed_commitment;
+        Ok(())
+    }
+
+    /// Returns `true` when the KARL/FG-KASLR handoff slot is fully populated.
+    #[must_use]
+    pub const fn has_karl_handoff(&self) -> bool {
+        self.karl_boot_gen != 0 && self.karl_seed_commitment != 0
     }
 
     /// Records verified `.vdb` driver blocklist policy and load status.
@@ -697,6 +739,9 @@ impl BootHandoffContract {
         if self.acpi_table_flags & !ACPI_FLAGS_KNOWN_MASK != 0 {
             return Err(ContractError::InvalidReservedBits);
         }
+        if (self.karl_boot_gen == 0) != (self.karl_seed_commitment == 0) {
+            return Err(ContractError::InvalidKarlHandoff);
+        }
         Ok(())
     }
 
@@ -760,7 +805,9 @@ impl BootHandoffContract {
         buf[32..40].copy_from_slice(&self.slb_base_phys.to_le_bytes());
         buf[40..44].copy_from_slice(&self.slb_size_bytes.to_le_bytes());
         buf[44..48].copy_from_slice(&self.acpi_table_flags.to_le_bytes());
-        // Bytes 48..60 are reserved and remain zero.
+        // Bytes 48..60 carry the Boot-Generation KARL/FG-KASLR slot (all zero when unset).
+        buf[48..52].copy_from_slice(&self.karl_boot_gen.to_le_bytes());
+        buf[52..60].copy_from_slice(&self.karl_seed_commitment.to_le_bytes());
         let crc = crc32_ieee(&buf[0..60]);
         buf[60..64].copy_from_slice(&crc.to_le_bytes());
         Ok(buf)
@@ -805,8 +852,12 @@ impl BootHandoffContract {
         if acpi_table_flags & !ACPI_FLAGS_KNOWN_MASK != 0 {
             return Err(ContractError::InvalidReservedBits);
         }
-        if bytes[48..60].iter().any(|&b| b != 0) {
-            return Err(ContractError::InvalidReservedBits);
+        let karl_boot_gen = u32::from_le_bytes([bytes[48], bytes[49], bytes[50], bytes[51]]);
+        let karl_seed_commitment = u64::from_le_bytes([
+            bytes[52], bytes[53], bytes[54], bytes[55], bytes[56], bytes[57], bytes[58], bytes[59],
+        ]);
+        if (karl_boot_gen == 0) != (karl_seed_commitment == 0) {
+            return Err(ContractError::InvalidKarlHandoff);
         }
 
         let stage = match bytes[18] {
@@ -872,6 +923,8 @@ impl BootHandoffContract {
                 bytes[28], bytes[29], bytes[30], bytes[31],
             ]),
             acpi_table_flags,
+            karl_boot_gen,
+            karl_seed_commitment,
         };
         contract.validate()?;
         Ok(contract)
@@ -1131,13 +1184,13 @@ mod tests {
             Err(ContractError::InvalidChecksum { .. })
         ));
 
-        let mut bad_reserved = wire;
-        bad_reserved[50] = 0x01;
-        let crc = crc32_ieee(&bad_reserved[0..60]);
-        bad_reserved[60..64].copy_from_slice(&crc.to_le_bytes());
+        let mut bad_partial_karl = wire;
+        bad_partial_karl[50] = 0x01;
+        let crc = crc32_ieee(&bad_partial_karl[0..60]);
+        bad_partial_karl[60..64].copy_from_slice(&crc.to_le_bytes());
         assert_eq!(
-            BootHandoffContract::from_bytes(&bad_reserved),
-            Err(ContractError::InvalidReservedBits)
+            BootHandoffContract::from_bytes(&bad_partial_karl),
+            Err(ContractError::InvalidKarlHandoff)
         );
 
         let mut bad_flag = wire;
@@ -1172,6 +1225,44 @@ mod tests {
         assert_eq!(
             BootHandoffContract::from_bytes(&bad_len),
             Err(ContractError::InvalidLength { found: 32 })
+        );
+    }
+
+    #[test]
+    fn karl_handoff_slot_roundtrips_and_rejects_partial() {
+        let mut contract = BootHandoffContract::new(BootPoolKind::ZfsBootPool);
+        assert!(!contract.has_karl_handoff());
+        assert_eq!(
+            contract.record_karl_handoff(7, 0),
+            Err(ContractError::InvalidKarlHandoff)
+        );
+        assert_eq!(
+            contract.record_karl_handoff(0, 0x0123_4567_89ab_cdef),
+            Err(ContractError::InvalidKarlHandoff)
+        );
+        contract
+            .record_karl_handoff(42, 0x9e37_79b9_7f4a_7c15)
+            .unwrap();
+        assert!(contract.has_karl_handoff());
+
+        let wire = contract.to_bytes().unwrap();
+        assert_eq!(wire.len(), PHILIA_HANDOFF_BINARY_LEN);
+        assert_eq!(&wire[48..52], &42u32.to_le_bytes());
+        assert_eq!(&wire[52..60], &0x9e37_79b9_7f4a_7c15u64.to_le_bytes());
+
+        let decoded = BootHandoffContract::from_bytes(&wire).unwrap();
+        assert_eq!(decoded.karl_boot_gen, 42);
+        assert_eq!(decoded.karl_seed_commitment, 0x9e37_79b9_7f4a_7c15);
+        assert!(decoded.has_karl_handoff());
+
+        // Clearing back to (0, 0) preserves legacy all-zero v1 compatibility.
+        contract.record_karl_handoff(0, 0).unwrap();
+        let cleared = contract.to_bytes().unwrap();
+        assert_eq!(&cleared[48..60], &[0u8; 12]);
+        assert!(
+            !BootHandoffContract::from_bytes(&cleared)
+                .unwrap()
+                .has_karl_handoff()
         );
     }
 }
@@ -1256,6 +1347,28 @@ mod kani_proofs {
             assert_eq!(decoded.boot_pool, contract.boot_pool);
         } else {
             assert!(acpi_table_flags & !ACPI_FLAGS_KNOWN_MASK != 0);
+        }
+    }
+
+    #[kani::proof]
+    fn kani_karl_handoff_slot_no_partial_state() {
+        let boot_gen: u32 = kani::any();
+        let seed_commitment: u64 = kani::any();
+        let mut contract = BootHandoffContract::new(BootPoolKind::ZfsBootPool);
+        match contract.record_karl_handoff(boot_gen, seed_commitment) {
+            Ok(()) => {
+                assert!((boot_gen == 0) == (seed_commitment == 0));
+                let wire = contract.to_bytes().unwrap();
+                assert_eq!(wire.len(), PHILIA_HANDOFF_BINARY_LEN);
+                let decoded = BootHandoffContract::from_bytes(&wire).unwrap();
+                assert_eq!(decoded.karl_boot_gen, boot_gen);
+                assert_eq!(decoded.karl_seed_commitment, seed_commitment);
+                assert_eq!(decoded.has_karl_handoff(), boot_gen != 0);
+            }
+            Err(err) => {
+                assert_eq!(err, ContractError::InvalidKarlHandoff);
+                assert!((boot_gen == 0) != (seed_commitment == 0));
+            }
         }
     }
 }
