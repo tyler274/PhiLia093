@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/core_isolation_tuf_invariants.rs"
+targets = [
+    "crates/bls/src/core_isolation_runtime.rs",
+    "crates/eficore/src/philia.rs",
+    "crates/boot/src/lib.rs",
+]
+symbols = [
+    "WatchdogPhase",
+    "AtomicWatchdogLatch",
+    "capabilities_from_probe",
+    "verify_tuf_boot_target",
+    "probe_core_isolation_capabilities",
+    "arm_boot_watchdog",
+    "disarm_boot_watchdog",
+]
+binding = "model-bound"

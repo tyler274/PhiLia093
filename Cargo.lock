@@ -266,6 +266,7 @@ name = "philia093-bls"
 version = "0.0.32"
 dependencies = [
  "anyhow",
+ "loom",
 ]
 
 [[package]]
