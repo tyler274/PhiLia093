@@ -176,3 +176,39 @@ fn ofw_chosen_and_mem_rsvmap_integration_smoke() {
         Err(OfwDtError::OverlappingMemReserve)
     );
 }
+
+#[test]
+fn ofw_chosen_rejects_excess_hart_id_and_invalid_initrd_and_seed() {
+    let too_high_hart = DEFAULT_MAX_HART_ID.saturating_add(1);
+    let dtb_hart = build_ofw_dtb(&[], &[("boot-hartid", &too_high_hart.to_be_bytes())]);
+    assert_eq!(
+        validate_ofw_chosen(&dtb_hart, true, DEFAULT_MAX_HART_ID),
+        Err(OfwDtError::InvalidBootHartId)
+    );
+
+    let dtb_inverted_initrd = build_ofw_dtb(
+        &[],
+        &[
+            ("boot-hartid", &0u32.to_be_bytes()),
+            ("linux,initrd-start", &0x8440_0000u64.to_be_bytes()),
+            ("linux,initrd-end", &0x8400_0000u64.to_be_bytes()),
+        ],
+    );
+    assert_eq!(
+        validate_ofw_chosen(&dtb_inverted_initrd, true, DEFAULT_MAX_HART_ID),
+        Err(OfwDtError::InvalidInitrdRange)
+    );
+
+    let short_seed = [0x5au8; 8];
+    let dtb_short_seed = build_ofw_dtb(
+        &[],
+        &[
+            ("boot-hartid", &0u32.to_be_bytes()),
+            ("rng-seed", &short_seed),
+        ],
+    );
+    assert_eq!(
+        validate_ofw_chosen(&dtb_short_seed, true, DEFAULT_MAX_HART_ID),
+        Err(OfwDtError::InvalidRngSeedLen)
+    );
+}

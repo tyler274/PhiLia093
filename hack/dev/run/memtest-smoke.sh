@@ -91,7 +91,7 @@ truncate -s 40M "${ESP_FAT}"
 mkfs.vfat -F 32 -n "MEMTESTCI" "${ESP_FAT}" >/dev/null
 mmd -i "${ESP_FAT}" ::/EFI ::/EFI/BOOT ::/EFI/philia093
 
-TOML_PATH="${WORKDIR}/sprout.toml"
+TOML_PATH="${WORKDIR}/philia093.toml"
 cat >"${TOML_PATH}" <<'EOF'
 version = 1
 
@@ -111,7 +111,7 @@ EOF
 
 mcopy -i "${ESP_FAT}" "${BOOT_EFI}" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "${ESP_FAT}" "${MEMTEST_EFI}" ::/EFI/philia093/philia093-memtest.efi
-mcopy -i "${ESP_FAT}" "${TOML_PATH}" ::/sprout.toml
+mcopy -i "${ESP_FAT}" "${TOML_PATH}" ::/philia093.toml
 
 VARS_COPY="${WORKDIR}/OVMF_VARS.fd"
 cp "${OVMF_VARS}" "${VARS_COPY}"

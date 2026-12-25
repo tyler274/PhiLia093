@@ -1,0 +1,14 @@
+[[entry]]
+proof = "formal/verus/riscv_ofw_release_invariants.rs"
+targets = [
+  "crates/bls/src/ofw_dt.rs",
+  "crates/bls/tests/m10f_integration.rs",
+  "scripts/stale-brand-allowlist.txt",
+]
+symbols = [
+  "validate_ofw_chosen",
+  "PhysRegion",
+  "DEFAULT_MAX_HART_ID",
+  "OfwDtError",
+]
+binding = "model-bound"

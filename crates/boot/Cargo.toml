@@ -1,6 +1,6 @@
 [package]
 name = "philia093-boot"
-description = "Sprout: Modern UEFI Bootloader"
+description = "PhiLia093: Modern UEFI Bootloader"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true

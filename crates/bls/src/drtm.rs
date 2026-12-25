@@ -396,7 +396,7 @@ mod tests {
 
         assert!(DrtmMeasurement::new(16, [0; 32], "bad").is_none());
         assert!(DrtmMeasurement::new(20, [0; 32], "bad").is_none());
-        let m = DrtmMeasurement::new(18, [0x11; 32], "sprout: drtm kernel").unwrap();
+        let m = DrtmMeasurement::new(18, [0x11; 32], "philia093: drtm kernel").unwrap();
         assert_eq!(m.pcr_bit(), 1 << 18);
         assert_ne!(m.pcr_bit() & DRTM_PCR_MASK, 0);
     }

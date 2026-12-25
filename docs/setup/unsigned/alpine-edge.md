@@ -1,4 +1,4 @@
-# Setup Sprout for Alpine Edge without Secure Boot
+# Setup PhiLia093 for Alpine Edge without Secure Boot
 
 ## Prerequisites
 
@@ -8,26 +8,26 @@
 
 ## Step 1: Base Installation
 
-Download the latest sprout.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
-For x86_64 systems, download the `sprout-x86_64.efi` file, and for ARM systems, download the `sprout-aarch64.efi` file.
-Copy the downloaded file to `/boot/efi/EFI/boot/sprout.efi` on your EFI System Partition.
+Download the latest philia093.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
+For x86_64 systems, download the `philia093-x86_64.efi` file, and for ARM systems, download the `philia093-aarch64.efi` file.
+Copy the downloaded file to `/boot/efi/EFI/boot/philia093.efi` on your EFI System Partition.
 
-Additionally, you will want to install the `efifs` package, which provides the filesystem support for Sprout.
+Additionally, you will want to install the `efifs` package, which provides the filesystem support for PhiLia093.
 
 ```bash
-# Install the efifs package which provides filesystem support for Sprout.
+# Install the efifs package which provides filesystem support for PhiLia093.
 $ apk add efifs
 ```
 
-## Step 2: Configure Sprout
+## Step 2: Configure PhiLia093
 
-Since Alpine uses standard image paths based on the `linux` package installed, it's quite easy to configure Sprout
+Since Alpine uses standard image paths based on the `linux` package installed, it's quite easy to configure PhiLia093
 to boot Alpine.
 
-Write the following file to `/boot/efi/sprout.toml`:
+Write the following file to `/boot/efi/philia093.toml`:
 
 ```toml
-# sprout configuration: version 1
+# philia093 configuration: version 1
 version = 1
 
 # load an EFI driver for ext2/ext3/ext4.
@@ -59,11 +59,11 @@ chainload.linux-initrd = "$root\\boot\\initramfs-stable"
 You can replace `vmlinuz-stable` and `initramfs-stable` with the actual
 files for the `linux` package you have installed. For example, for `linux-lts` it is `vmlinuz-lts` and `initramfs-lts`.
 
-## Step 3, Option 1: Configure GRUB to load Sprout (recommended)
+## Step 3, Option 1: Configure GRUB to load PhiLia093 (recommended)
 
-You can configure GRUB to add a boot entry for Sprout, so you can continue to use GRUB without interruption.
+You can configure GRUB to add a boot entry for PhiLia093, so you can continue to use GRUB without interruption.
 
-GRUB needs to be configured with the chainloader module to load Sprout.
+GRUB needs to be configured with the chainloader module to load PhiLia093.
 
 You will need to find the UUID of your EFI System Partition. You can do this by running the following command:
 ```bash
@@ -71,15 +71,15 @@ $ grep "/boot/efi" /etc/fstab | awk '{print $1}' | awk -F '=' '{print $2}'
 SAMPLE-VALUE
 ```
 
-The GRUB configuration for Sprout is as follows, replace `SAMPLE-VALUE` with the UUID of your EFI System Partition:
+The GRUB configuration for PhiLia093 is as follows, replace `SAMPLE-VALUE` with the UUID of your EFI System Partition:
 
 ```grub
-menuentry 'Sprout' $menuentry_id_option 'sprout' {
+menuentry 'PhiLia093' $menuentry_id_option 'philia093' {
         insmod part_gpt
         insmod fat
         insmod chain
         search --no-floppy --fs-uuid --set=root SAMPLE-VALUE
-        chainloader /EFI/boot/sprout.efi
+        chainloader /EFI/boot/philia093.efi
 }
 ```
 
@@ -90,11 +90,11 @@ $ update-grub
 
 To update your GRUB configuration.
 
-You may now reboot your system and select Sprout from the GRUB menu.
+You may now reboot your system and select PhiLia093 from the GRUB menu.
 
-## Step 3, Option 2: Configure your EFI firmware for Sprout
+## Step 3, Option 2: Configure your EFI firmware for PhiLia093
 
-You can configure your EFI boot menu to show Sprout as an option.
+You can configure your EFI boot menu to show PhiLia093 as an option.
 
 You will need to install the `efibootmgr` package:
 
@@ -107,9 +107,9 @@ For example, if your EFI System Partition is `/dev/nvme0n1p1`, the disk is `/dev
 number is `1`:
 
 ```bash
-$ efibootmgr -d /dev/BLOCK_DEVICE -p PARTITION_NUMBER -C -L 'Sprout' -l '\EFI\boot\sprout.efi'
+$ efibootmgr -d /dev/BLOCK_DEVICE -p PARTITION_NUMBER -C -L 'PhiLia093' -l '\EFI\boot\philia093.efi'
 ```
 
-This will add a new entry to your EFI boot menu called `Sprout` that will boot Sprout with your configuration.
+This will add a new entry to your EFI boot menu called `PhiLia093` that will boot PhiLia093 with your configuration.
 
-Now if you boot into your UEFI firmware, you should see Sprout as an option to boot.
+Now if you boot into your UEFI firmware, you should see PhiLia093 as an option to boot.
