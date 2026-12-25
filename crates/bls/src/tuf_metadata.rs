@@ -90,13 +90,21 @@ pub struct TufRolePolicy {
 }
 
 impl TufRolePolicy {
-    /// Validates threshold invariants (`1 <= threshold <= authorized_keys.len() <= MAX_ROLE_KEYS`).
+    /// Validates threshold invariants (`1 <= threshold <= authorized_keys.len() <= MAX_ROLE_KEYS`)
+    /// and rejects duplicate authorized key IDs.
     pub fn validate(&self) -> Result<(), TufError> {
         if self.authorized_keys.len() > MAX_ROLE_KEYS {
             return Err(TufError::LimitExceeded);
         }
         if self.threshold == 0 || self.threshold > self.authorized_keys.len() {
             return Err(TufError::InvalidThreshold);
+        }
+        for i in 0..self.authorized_keys.len() {
+            for j in (i + 1)..self.authorized_keys.len() {
+                if self.authorized_keys[i] == self.authorized_keys[j] {
+                    return Err(TufError::InvalidThreshold);
+                }
+            }
         }
         Ok(())
     }
@@ -203,9 +211,11 @@ pub fn verify_metadata_envelope(
         return Err(TufError::LimitExceeded);
     }
 
+    // If a non-zero trusted_version is persisted without its digest, require a strictly newer
+    // version so an attacker cannot substitute an equivocating payload at the same version.
     let digest_changed = match trusted_digest {
         Some(prev) => *prev != env.payload_digest,
-        None => false,
+        None => trusted_version > 0,
     };
     check_version_and_expiry(
         trusted_version,
@@ -246,6 +256,23 @@ pub struct TufTargetEntry {
     pub sha256: TufDigest,
 }
 
+/// Returns `true` when `path` is a safe relative POSIX target path (no leading/trailing `/`,
+/// no backslashes, no NUL/control characters, and no `.`, `..`, or empty segments).
+pub fn is_safe_target_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'/' || bytes[bytes.len() - 1] == b'/' {
+        return false;
+    }
+    if bytes
+        .iter()
+        .any(|&b| b == 0 || b == b'\\' || b < 0x20 || b == 0x7f)
+    {
+        return false;
+    }
+    path.split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
 /// Validates a target artifact against a signed list of [`TufTargetEntry`] values.
 pub fn verify_target_artifact(
     targets: &[TufTargetEntry],
@@ -256,8 +283,15 @@ pub fn verify_target_artifact(
     if targets.len() > MAX_TARGET_ENTRIES {
         return Err(TufError::LimitExceeded);
     }
-    if path.is_empty() || path.contains('\0') || path.split(['/', '\\']).any(|seg| seg == "..") {
+    if !is_safe_target_path(path) {
         return Err(TufError::TargetNotFound);
+    }
+    for i in 0..targets.len() {
+        for j in (i + 1)..targets.len() {
+            if targets[i].path == targets[j].path {
+                return Err(TufError::TargetNotFound);
+            }
+        }
     }
     let entry = targets
         .iter()
@@ -449,6 +483,78 @@ mod tests {
         assert_eq!(
             verify_snapshot_targets_pin(3, &digest(1), 3, &digest(1)),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_policy_keys_digestless_equivocation_and_unsafe_paths() {
+        let dup_policy = TufRolePolicy {
+            threshold: 2,
+            authorized_keys: vec![key(1), key(1)],
+        };
+        assert_eq!(dup_policy.validate(), Err(TufError::InvalidThreshold));
+
+        let single_policy = TufRolePolicy {
+            threshold: 1,
+            authorized_keys: vec![key(7)],
+        };
+        let env = TufMetadataEnvelope {
+            role: TufRole::Targets,
+            spec_major: TUF_SPEC_MAJOR,
+            version: 5,
+            expires_unix_secs: 1000,
+            payload_digest: digest(0x22),
+            signatures: vec![TufSignature {
+                key_id: key(7),
+                cryptographically_valid: true,
+            }],
+        };
+        // Non-zero trusted_version without persisted digest must reject same-version equivocation.
+        assert_eq!(
+            verify_metadata_envelope(TufRole::Targets, &single_policy, 5, None, 500, &env),
+            Err(TufError::FreezeOrEquivocation)
+        );
+        // Strictly newer version succeeds even without prior digest.
+        assert_eq!(
+            verify_metadata_envelope(TufRole::Targets, &single_policy, 4, None, 500, &env),
+            Ok(1)
+        );
+
+        let targets = vec![TufTargetEntry {
+            path: String::from("EFI/Linux/elysia.efi"),
+            length: 4096,
+            sha256: digest(0xab),
+        }];
+        for bad in [
+            "/EFI/Linux/elysia.efi",
+            "EFI\\Linux\\elysia.efi",
+            "EFI//Linux/elysia.efi",
+            "EFI/./Linux/elysia.efi",
+            "EFI/Linux/elysia.efi/",
+            "EFI/Linux/\x07elysia.efi",
+        ] {
+            assert_eq!(
+                verify_target_artifact(&targets, bad, 4096, &digest(0xab)),
+                Err(TufError::TargetNotFound),
+                "expected rejection for path {bad:?}"
+            );
+        }
+
+        let dup_targets = vec![
+            TufTargetEntry {
+                path: String::from("EFI/Linux/elysia.efi"),
+                length: 4096,
+                sha256: digest(0xab),
+            },
+            TufTargetEntry {
+                path: String::from("EFI/Linux/elysia.efi"),
+                length: 4096,
+                sha256: digest(0xcd),
+            },
+        ];
+        assert_eq!(
+            verify_target_artifact(&dup_targets, "EFI/Linux/elysia.efi", 4096, &digest(0xab)),
+            Err(TufError::TargetNotFound)
         );
     }
 }

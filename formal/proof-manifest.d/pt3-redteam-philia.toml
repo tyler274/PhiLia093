@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for Wave PT-3 (DAB-1162, Refs DAB-1159):
+# FDT mem_rsvmap terminator/region disjointness and TUF digestless equivocation guard.
+
+[[entry]]
+proof = "formal/verus/pt3_redteam_philia_invariants.rs"
+targets = [
+    "crates/eficore/src/dtbo.rs",
+    "crates/bls/src/tuf_metadata.rs",
+]
+symbols = ["is_region_triple_disjoint", "validate_region_non_overlap", "verify_metadata_envelope", "is_safe_target_path"]
+constants = { FDT_RSVMAP_MIN_BYTES = 16 }
+binding = "model-bound"

@@ -99,8 +99,11 @@ pub fn linux_direct(
     }
 
     let cmdline = combine_options(context.stamp_iter(configuration.cmdline.iter()));
-    let cmdline_len = u64::try_from(cmdline.len().saturating_add(1))
-        .map_err(|_| anyhow::anyhow!("Linux direct cmdline length overflow"))?;
+    let cmdline_len = cmdline
+        .len()
+        .checked_add(1)
+        .and_then(|v| u64::try_from(v).ok())
+        .ok_or_else(|| anyhow::anyhow!("Linux direct cmdline length overflow"))?;
 
     let initrd_bytes = if let Some(ref raw_initrd) = configuration.initrd {
         let initrd_path = context.stamp(raw_initrd);
