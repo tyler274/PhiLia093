@@ -34,7 +34,7 @@ PhiLia093 is a `#![no_std]` UEFI bootloader written in Rust with `#![forbid(unsa
 - **Boot-on-ZFS:** Read-only OpenZFS pool access (single-disk, mirror, and RAIDZ1) backed by `elysia-zfs` over UEFI BlockIO behind a Stage-1 FAT32 ESP, plus read-only `elysian-rebuild-gen-*` rollback snapshot enumeration and grouped submenu navigation (`philia093-zfs`, `philia093-menu-core::rollback`).
 - **Boot Protocols and Platform Support:** EFI-stub chainloading, direct Linux kernel boot (`x86_64` `bzImage` and `arm64` `Image`), Multiboot2 action & handover trampoline (`philia093-multiboot2`, fail-closed prior to segment loading), runtime HTTP/HTTPS `uki-url` loader & `.dtbo` DeviceTree overlay application, RISC-V UEFI / OFW DeviceTree `/chosen` and `mem_rsvmap` validation with host/QEMU smoke (`hack/dev/run/riscv64-smoke.sh`), firmware resilience/driver autoload/removable fallback, and cryptographic `EFI_RNG_PROTOCOL` random seed handoff.
 - **Pre-Boot Diagnostics:** `philia093-memtest-efi` provides a pure-Rust UEFI memory test and boot-time hardware diagnostics utility.
-- **Formal Verification and CI:** Unbounded Verus SMT proofs (`formal/verus/`, 13 modules, zero `assume`/`admit`/`unsafe`), Loom DPOR concurrency verification, Kani `0.68.0` bounded model checking (zero `kani::assume`), Miri strict-provenance Tree Borrows testing, Lean `4.35.0` pure-core certificates (`formal/lean/`), and headless OVMF + `swtpm` enforcing Secure Boot CI.
+- **Formal Verification and CI:** Unbounded Verus SMT proofs (`formal/verus/`, 16 modules, zero `assume`/`admit`/`unsafe`), Loom DPOR concurrency verification, Kani `0.68.0` bounded model checking (zero `kani::assume`), Miri strict-provenance Tree Borrows testing, Lean `4.35.0` pure-core certificates (`formal/lean/`), drop-in `formal/proof-manifest.d/` loader with v2 monotonic ratchet (`#36`), and headless OVMF + `swtpm` enforcing Secure Boot CI.
 - **NixOS Integration:** `crates/nixos-tool` and `nix/modules/philia093.nix` provide declarative NixOS installation with opt-in activation (`usePhiLia093 = false` by default).
 
 ## Quick Start
@@ -87,6 +87,23 @@ autoconfigure = true
 | `philia093-zfs` | `crates/zfs` | Read-only OpenZFS wrapper over `elysia-zfs` |
 | `philia093-test-payload` | `crates/test-payload` | Minimal UEFI payload used by headless OVMF smoke tests |
 | `philia093-nixos-tool` | `crates/nixos-tool` | Standalone NixOS boot-entry and ESP installer CLI |
+
+## Benchmarks & Recent Security Hardening (Wave 66-67)
+
+Workspace version is `0.0.32` (no GitHub Release tag yet). Measured cold-boot parser and rollback optimizations merged in **`#45`** (`6e213c73`):
+
+| Workload | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| `collect_rollback_envs` (512 snaps, cap 16) | `5,304,828 ns/op` | **`202,484 ns/op`** | **26.20x** (`-96.2%`) |
+| `verify_sbat_against_policy` (32 records) | `108,710 ns/op` | **`19,080 ns/op`** | **5.70x** (`-82.4%`) |
+| `verify_pe_sbat` (16-sec PE + 32-rec SBAT) | `107,340 ns/op` | **`23,939 ns/op`** | **4.48x** (`-77.7%`) |
+| `read_pe` (16 sections) | `5,894 ns/op` | **`4,770 ns/op`** | **1.24x** (`-19.1%`) |
+
+**Purple-Team `PT-3` hardening merged in `#46` (`8be81dea`, `DAB-1162`):**
+
+- **FDT `mem_rsvmap` (`crates/eficore/src/dtbo.rs`):** Enforces full 16-byte `(0, 0)` terminator bounds and triple half-open disjointness (`is_region_triple_disjoint`) against `dt_struct` and `dt_strings`, plus checked `FDT_PROP` offset arithmetic.
+- **TUF metadata (`crates/bls/src/tuf_metadata.rs`):** Rejects duplicate authorized `key_id` entries, rejects digestless same-version equivocation (`FreezeOrEquivocation`), enforces strict `is_safe_target_path`, and rejects duplicate signed target paths.
+- **Direct Linux boot (`crates/boot/src/linux_direct.rs`):** Rejects `hdr.init_size < hdr.payload_len` and replaces saturating cmdline length math with `checked_add(1)`.
 
 ## Documentation
 
