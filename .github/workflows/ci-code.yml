@@ -155,3 +155,50 @@ jobs:
 
     - name: check zero residual legacy naming
       run: ./scripts/check-no-stale-brand-refs.sh --self-test && ./scripts/check-no-stale-brand-refs.sh
+
+  elyld-pe-smoke:
+    name: elyld-pe-smoke
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+    - name: harden runner
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: validate UEFI PE32+ invariants (ElyLD elyld-pe contract)
+      run: |
+        cargo build --locked --target x86_64-unknown-uefi
+        cargo build --locked --target aarch64-unknown-uefi
+        python3 - <<'PY'
+        import pathlib, struct
+        IMAGE_SCN_MEM_WRITE = 0x8000_0000
+        IMAGE_SCN_MEM_EXECUTE = 0x2000_0000
+        checks = [
+            ("target/x86_64-unknown-uefi/debug/philia093.efi", 0x8664),
+            ("target/aarch64-unknown-uefi/debug/philia093.efi", 0xaa64),
+        ]
+        for rel, expected_machine in checks:
+            data = pathlib.Path(rel).read_bytes()
+            assert data[:2] == b"MZ", f"{rel}: missing MZ"
+            pe_off = struct.unpack_from("<I", data, 0x3c)[0]
+            assert data[pe_off:pe_off + 4] == b"PE\0\0", f"{rel}: missing PE magic"
+            machine, num_sections, _, _, _, opt_size, _ = struct.unpack_from("<HHIIIHH", data, pe_off + 4)
+            assert machine == expected_machine, f"{rel}: expected machine 0x{expected_machine:x}, got 0x{machine:x}"
+            sec_off = pe_off + 24 + opt_size
+            has_reloc = False
+            for i in range(num_sections):
+                off = sec_off + i * 40
+                name = data[off:off + 8].split(b"\0", 1)[0].decode("ascii", "replace")
+                chars = struct.unpack_from("<I", data, off + 36)[0]
+                assert (chars & (IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE)) != (IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE), f"{rel}: W|X violation in {name}"
+                if name == ".reloc":
+                    has_reloc = True
+            assert has_reloc, f"{rel}: missing .reloc section"
+            print(f"ELYLD_PE_CONTRACT_OK {rel} machine=0x{machine:x} sections={num_sections}")
+        PY

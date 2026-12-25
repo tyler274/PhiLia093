@@ -78,34 +78,40 @@ pub fn collect_rollback_envs(
         None => pool_name.to_string(),
     };
 
-    let mut envs: Vec<RollbackBootEnv> = snapshots
+    // Filter, sort, dedup, and truncate lightweight Copy candidates BEFORE allocating
+    // `snapshot_name`, `dataset_spec`, and `root_uri` Strings for the surviving <= 64 entries.
+    let mut candidates: Vec<(&SnapshotInfo, u64)> = snapshots
         .iter()
         .filter_map(|snap| {
             let generation = parse_rebuild_generation(&snap.name)?;
-            let dataset_spec = format!("{}@{}", base_spec, snap.name);
-            let root_uri = format_zfs_root(&dataset_spec);
-            Some(RollbackBootEnv {
-                generation,
-                snapshot_name: snap.name.clone(),
-                dataset_spec,
-                root_uri,
-                creation_txg: snap.creation_txg,
-                creation_time: snap.creation_time,
-                guid: snap.guid,
-            })
+            Some((snap, generation))
         })
         .collect();
 
     // Sort newest generation first; break ties by highest TXG, then lexical snapshot name.
-    envs.sort_by(|a, b| {
-        b.generation
-            .cmp(&a.generation)
-            .then_with(|| b.creation_txg.cmp(&a.creation_txg))
-            .then_with(|| a.snapshot_name.cmp(&b.snapshot_name))
+    candidates.sort_unstable_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| b.0.creation_txg.cmp(&a.0.creation_txg))
+            .then_with(|| a.0.name.cmp(&b.0.name))
     });
     // Keep only the preferred snapshot per generation number.
-    envs.dedup_by_key(|env| env.generation);
-    envs.truncate(limit);
+    candidates.dedup_by_key(|c| c.1);
+    candidates.truncate(limit);
+
+    let mut envs = Vec::with_capacity(candidates.len());
+    for (snap, generation) in candidates {
+        let dataset_spec = format!("{}@{}", base_spec, snap.name);
+        let root_uri = format_zfs_root(&dataset_spec);
+        envs.push(RollbackBootEnv {
+            generation,
+            snapshot_name: snap.name.clone(),
+            dataset_spec,
+            root_uri,
+            creation_txg: snap.creation_txg,
+            creation_time: snap.creation_time,
+            guid: snap.guid,
+        });
+    }
     envs
 }
 

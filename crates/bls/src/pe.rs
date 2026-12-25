@@ -91,6 +91,9 @@ pub fn read_sections<R: ReadAt>(
         .collect())
 }
 
+/// Maximum sections whose table fits in the stack buffer without heap allocation (`32 * 40 = 1280B`).
+const STACK_SECTION_LIMIT: usize = 32;
+
 /// Reads the machine type and the sections named in `wanted` from the PE image in `reader`.
 /// Only the headers and the wanted sections are read, so this is cheap on large images.
 /// A wanted section that is larger than [MAX_SECTION_SIZE] is listed without its contents.
@@ -130,7 +133,7 @@ pub fn read_pe_with_limit<R: ReadAt>(
         bail!("PE image has too many sections: {}", section_count);
     }
 
-    // The section table follows the optional header.
+    // The section table follows the optional header. Avoid heap allocation for typical images.
     let section_table_len = section_count
         .checked_mul(SECTION_ENTRY_SIZE)
         .ok_or_else(|| anyhow::anyhow!("PE section table size overflow"))?;
@@ -138,10 +141,19 @@ pub fn read_pe_with_limit<R: ReadAt>(
         .checked_add(24)
         .and_then(|offset| offset.checked_add(optional_header_size))
         .ok_or_else(|| anyhow::anyhow!("PE section table offset overflow"))?;
-    let mut table = vec![0u8; section_table_len];
-    reader.read_at(section_table_offset, &mut table)?;
+    let mut stack_table = [0u8; STACK_SECTION_LIMIT * SECTION_ENTRY_SIZE];
+    let mut heap_table = Vec::new();
+    let table: &[u8] = if section_count <= STACK_SECTION_LIMIT {
+        let slice = &mut stack_table[..section_table_len];
+        reader.read_at(section_table_offset, slice)?;
+        slice
+    } else {
+        heap_table.resize(section_table_len, 0);
+        reader.read_at(section_table_offset, &mut heap_table)?;
+        &heap_table
+    };
 
-    let mut sections = Vec::new();
+    let mut sections = Vec::with_capacity(wanted.len().min(section_count));
     for entry in table.as_chunks::<SECTION_ENTRY_SIZE>().0 {
         // The name is up to eight bytes, padded with NUL.
         let name_len = entry[..8].iter().position(|b| *b == 0).unwrap_or(8);

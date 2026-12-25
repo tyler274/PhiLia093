@@ -74,6 +74,20 @@ fn section_text(sections: &BTreeMap<String, Vec<u8>>, name: &str) -> Option<Stri
     (!text.is_empty()).then(|| text.to_string())
 }
 
+/// Parses `.osrel` directly from its UTF-8 bytes without allocating an intermediate `String`.
+fn parse_os_release_section(sections: &BTreeMap<String, Vec<u8>>) -> OsRelease {
+    let Some(bytes) = sections.get(".osrel") else {
+        return OsRelease::default();
+    };
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim_end_matches(|c: char| c == '\0' || c.is_whitespace());
+    if trimmed.is_empty() {
+        OsRelease::default()
+    } else {
+        OsRelease::parse(trimmed)
+    }
+}
+
 impl BlsEntry {
     /// Produces an entry for one profile of the unified kernel image at `uki_path`.
     /// A profile after the first is booted with `@<number>` in its load options.
@@ -111,9 +125,7 @@ impl BlsEntry {
         uki_path: &str,
         strict: bool,
     ) -> Self {
-        let os_release = section_text(sections, ".osrel")
-            .map(|text| OsRelease::parse(&text))
-            .unwrap_or_default();
+        let os_release = parse_os_release_section(sections);
         let first = |keys: &[&str]| {
             keys.iter()
                 .filter_map(|key| os_release.get(key))
