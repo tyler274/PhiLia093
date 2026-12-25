@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w69f_philia_drtm_sbat_invariants.rs"
+targets = [
+    "crates/bls/src/drtm.rs",
+    "crates/bls/src/driver_blocklist.rs",
+]
+symbols = [
+    "PciBmeScrubResult",
+    "scrub_pci_bme_command",
+    "DmaTableKind",
+    "validate_dma_table_header",
+    "should_allow_boot_after_dma_scrub",
+    "SkinitPhase",
+    "SkinitStateMachine",
+    "verify_artifact_against_blocklist",
+]
+constants = { PCI_COMMAND_BME_BIT = 4, PCI_POISON_VENDOR_ID = 65535, PCI_POISON_COMMAND = 65535, MIN_DMA_TABLE_BYTES = 48, SKINIT_MAX_SLB_BYTES = 65536, SKINIT_SLB_ALIGNMENT = 65536, SKINIT_MAX_SLB_END_PHYS = 4294967296, PCR_DRTM_EVENT_LOG = 17 }
+binding = "model-bound"

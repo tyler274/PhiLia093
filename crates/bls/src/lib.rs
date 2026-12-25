@@ -25,12 +25,16 @@ pub use driver_blocklist::{
     DriverBlocklist, DriverMetadata, MAX_BLOCKLIST_BYTES, MAX_BLOCKLIST_ENTRIES, decode_nv_epoch,
     decode_nv_epoch_opt, effective_min_epoch, encode_nv_epoch, extract_pe_vdb, hex_decode_byte,
     hex_nibble, is_epoch_revoked, is_list_rollback, next_nv_epoch,
+    verify_artifact_against_blocklist,
 };
 pub use drtm::{
-    DRTM_PCR_MASK, DmaLockPolicy, DmaLockState, DrtmMeasurement, DrtmPolicy, DrtmState,
-    DrtmUnavailableReason, HardwareCapabilities, PCR_DRTM_CONFIG, PCR_DRTM_EVENT_LOG,
-    PCR_DRTM_KERNEL, SKINIT_MAX_SLB_BYTES, SKINIT_MAX_SLB_END_PHYS, SKINIT_SLB_ALIGNMENT,
-    SecurityLaunchPlan, SlbMetadata, evaluate_security_plan,
+    DRTM_PCR_MASK, DmaLockPolicy, DmaLockState, DmaTableKind, DrtmMeasurement, DrtmPolicy,
+    DrtmState, DrtmUnavailableReason, HardwareCapabilities, MIN_DMA_TABLE_BYTES,
+    PCI_COMMAND_BME_BIT, PCI_POISON_COMMAND, PCI_POISON_VENDOR_ID, PCR_DRTM_CONFIG,
+    PCR_DRTM_EVENT_LOG, PCR_DRTM_KERNEL, PciBmeScrubResult, SKINIT_MAX_SLB_BYTES,
+    SKINIT_MAX_SLB_END_PHYS, SKINIT_SLB_ALIGNMENT, SecurityLaunchPlan, SkinitPhase,
+    SkinitStateMachine, SlbMetadata, evaluate_security_plan, scrub_pci_bme_command,
+    should_allow_boot_after_dma_scrub, validate_dma_table_header,
 };
 pub use loader_conf::{ConsoleMode, LoaderConf, LoaderTimeout, RebootOnError};
 pub use ofw_dt::{

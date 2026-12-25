@@ -164,6 +164,15 @@ fn is_valid_token(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_graphic() && b != b',')
 }
 
+/// Strict canonical non-zero decimal parser rejecting leading `+`, signs, or non-digits.
+fn parse_canonical_nonzero_u32(s: &str) -> Option<u32> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let val: u32 = s.parse().ok()?;
+    (val > 0).then_some(val)
+}
+
 /// Driver identity metadata checked against a [`DriverBlocklist`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DriverMetadata<'a> {
@@ -276,6 +285,12 @@ impl DriverBlocklist {
         };
         let text = core::str::from_utf8(trimmed)
             .map_err(|_| anyhow::anyhow!("driver blocklist is not valid UTF-8"))?;
+        if text
+            .bytes()
+            .any(|b| (b < 0x20 && b != b'\n' && b != b'\r' && b != b'\t') || b == 0x7f)
+        {
+            bail!("driver blocklist contains forbidden ASCII control character");
+        }
 
         let mut format_version: Option<u32> = None;
         let mut list_epoch: Option<u32> = None;
@@ -291,18 +306,13 @@ impl DriverBlocklist {
                 if fields.len() != 3 || fields[0] != "vdb" {
                     bail!("driver blocklist must begin with 'vdb,1,<epoch>' header");
                 }
-                let version: u32 = fields[1]
-                    .parse()
-                    .map_err(|_| anyhow::anyhow!("invalid blocklist version '{}'", fields[1]))?;
+                let version = parse_canonical_nonzero_u32(fields[1])
+                    .ok_or_else(|| anyhow::anyhow!("invalid blocklist version '{}'", fields[1]))?;
                 if version != BLOCKLIST_FORMAT_VERSION {
                     bail!("unsupported driver blocklist version {}", version);
                 }
-                let epoch: u32 = fields[2]
-                    .parse()
-                    .map_err(|_| anyhow::anyhow!("invalid blocklist epoch '{}'", fields[2]))?;
-                if epoch == 0 {
-                    bail!("driver blocklist epoch must be >= 1");
-                }
+                let epoch = parse_canonical_nonzero_u32(fields[2])
+                    .ok_or_else(|| anyhow::anyhow!("invalid blocklist epoch '{}'", fields[2]))?;
                 format_version = Some(version);
                 list_epoch = Some(epoch);
                 continue;
@@ -326,12 +336,8 @@ impl DriverBlocklist {
                     if !is_valid_token(build_id) {
                         bail!("invalid build_id '{}' in epoch rule", build_id);
                     }
-                    let min_epoch: u32 = min_epoch_raw
-                        .parse()
-                        .map_err(|_| anyhow::anyhow!("invalid min_epoch '{}'", min_epoch_raw))?;
-                    if min_epoch == 0 {
-                        bail!("epoch rule min_epoch must be >= 1 for '{}'", build_id);
-                    }
+                    let min_epoch = parse_canonical_nonzero_u32(min_epoch_raw)
+                        .ok_or_else(|| anyhow::anyhow!("invalid min_epoch '{}'", min_epoch_raw))?;
                     // Duplicate build_id epoch floors take the strictest (maximum) floor.
                     if let Some(BlocklistRule::EpochFloor {
                         min_epoch: existing,
@@ -416,6 +422,24 @@ pub fn extract_pe_vdb(mut pe_bytes: &[u8]) -> Result<Option<Vec<u8>>> {
         }
         _ => bail!("PE image contains multiple '.vdb' sections"),
     }
+}
+
+/// Unified fail-closed SBAT-style driver/UKI blocklist validator: checks detached
+/// signature, enforces strict CSV syntax and anti-rollback floor, then matches SHA-256,
+/// signer serial, `build_id`, and epoch floor against `artifact`.
+pub fn verify_artifact_against_blocklist<F>(
+    raw_vdb: &[u8],
+    signature: &[u8],
+    stored_min_epoch: u32,
+    artifact: &DriverMetadata<'_>,
+    verify_sig: F,
+) -> Result<()>
+where
+    F: FnOnce(&[u8], &[u8]) -> bool,
+{
+    let list = DriverBlocklist::verify_and_parse(raw_vdb, signature, stored_min_epoch, verify_sig)?;
+    list.check_driver(artifact)
+        .map_err(|rej| anyhow::anyhow!("artifact rejected by driver blocklist: {:?}", rej))
 }
 
 #[cfg(test)]
@@ -565,5 +589,40 @@ mod tests {
         assert_eq!(next_nv_epoch(Some(8), 8), None);
         assert_eq!(next_nv_epoch(Some(8), 7), None);
         assert_eq!(next_nv_epoch(Some(8), 9), Some(9));
+    }
+
+    #[test]
+    fn rejects_noncanonical_integers_control_chars_and_validates_unified_uki() {
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,1,+5\n").is_err());
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,+1,5\n").is_err());
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,1,5\n\x07# bad\n").is_err());
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,1,5\nepoch,drv,+2\n").is_err());
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,1,5\nsha256,abcd\n").is_err());
+        assert!(DriverBlocklist::parse_unsigned(b"vdb,1,5\nunknown,foo\n").is_err());
+
+        let csv = alloc::format!("vdb,1,6\nsha256,{TEST_SHA}\nepoch,uki-main,4\n");
+        let clean = DriverMetadata {
+            sha256: [0x55; 32],
+            signer_serial: &[],
+            epoch: 4,
+            build_id: "uki-main",
+        };
+        assert!(
+            verify_artifact_against_blocklist(csv.as_bytes(), b"ok", 6, &clean, |_, s| s == b"ok")
+                .is_ok()
+        );
+        let revoked = DriverMetadata {
+            sha256: sample_digest(),
+            ..clean
+        };
+        assert!(
+            verify_artifact_against_blocklist(csv.as_bytes(), b"ok", 6, &revoked, |_, s| s
+                == b"ok")
+            .is_err()
+        );
+        assert!(
+            verify_artifact_against_blocklist(csv.as_bytes(), b"bad", 6, &clean, |_, s| s == b"ok")
+                .is_err()
+        );
     }
 }
