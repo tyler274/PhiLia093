@@ -30,6 +30,9 @@ pub const MAX_FDT_DEPTH: usize = 64;
 /// Maximum properties allowed per node or total overlay fragments.
 pub const MAX_OVERLAY_FRAGMENTS: usize = 128;
 
+/// Minimum byte length of an FDT `mem_rsvmap` block (one 16-byte zero terminator).
+pub const FDT_RSVMAP_MIN_BYTES: usize = 16;
+
 /// Maximum valid phandle value (Devicetree Spec reserves `0` and `0xffff_ffff`).
 pub const MAX_VALID_PHANDLE: u32 = 0xffff_fffe;
 
@@ -99,6 +102,20 @@ pub struct DtboSummary {
     pub has_symbols: bool,
 }
 
+/// Returns `true` when three half-open byte intervals are pairwise disjoint.
+pub const fn is_region_triple_disjoint(
+    a_start: usize,
+    a_end: usize,
+    b_start: usize,
+    b_end: usize,
+    c_start: usize,
+    c_end: usize,
+) -> bool {
+    !ranges_overlap(a_start, a_end, b_start, b_end)
+        && !ranges_overlap(a_start, a_end, c_start, c_end)
+        && !ranges_overlap(b_start, b_end, c_start, c_end)
+}
+
 /// Checks that `mem_rsvmap`, `dt_struct`, and `dt_strings` are in bounds and pairwise disjoint.
 pub fn validate_region_non_overlap(header: &FdtHeader) -> Result<(), DtboError> {
     let total = header.totalsize;
@@ -108,6 +125,9 @@ pub fn validate_region_non_overlap(header: &FdtHeader) -> Result<(), DtboError> 
     let strings_start = header.off_dt_strings;
     let strings_len = header.size_dt_strings;
 
+    let rsv_end = rsv_start
+        .checked_add(FDT_RSVMAP_MIN_BYTES)
+        .ok_or(DtboError::InvalidHeader(FdtError::BoundsOverflow))?;
     let struct_end = struct_start
         .checked_add(struct_len)
         .ok_or(DtboError::InvalidHeader(FdtError::BoundsOverflow))?;
@@ -118,23 +138,21 @@ pub fn validate_region_non_overlap(header: &FdtHeader) -> Result<(), DtboError> 
     if rsv_start < FDT_HEADER_LEN
         || struct_start < FDT_HEADER_LEN
         || strings_start < FDT_HEADER_LEN
-        || rsv_start > total
+        || rsv_end > total
         || struct_end > total
         || strings_end > total
     {
         return Err(DtboError::InvalidHeader(FdtError::BoundsOverflow));
     }
 
-    // Structure block and strings block must not overlap.
-    if ranges_overlap(struct_start, struct_end, strings_start, strings_end) {
-        return Err(DtboError::OverlappingRegions);
-    }
-
-    // Memreserve table must not overlap either block (if placed before them, end <= min start).
-    if rsv_start < struct_end && struct_start < rsv_start {
-        return Err(DtboError::OverlappingRegions);
-    }
-    if rsv_start < strings_end && strings_start < rsv_start {
+    if !is_region_triple_disjoint(
+        rsv_start,
+        rsv_end,
+        struct_start,
+        struct_end,
+        strings_start,
+        strings_end,
+    ) {
         return Err(DtboError::OverlappingRegions);
     }
 
@@ -212,7 +230,8 @@ pub fn parse_fdt_tree(blob: &[u8]) -> Result<(FdtHeader, FdtNode), DtboError> {
             }
             FDT_PROP => {
                 let len = read_be_u32(struct_bytes, pos)? as usize;
-                let nameoff = read_be_u32(struct_bytes, pos + 4)? as usize;
+                let nameoff_pos = pos.checked_add(4).ok_or(DtboError::TruncatedStruct)?;
+                let nameoff = read_be_u32(struct_bytes, nameoff_pos)? as usize;
                 pos = pos.checked_add(8).ok_or(DtboError::TruncatedStruct)?;
                 let val_end = pos.checked_add(len).ok_or(DtboError::TruncatedStruct)?;
                 let val = struct_bytes
@@ -690,6 +709,47 @@ mod tests {
             Err(DtboError::OverlappingRegions)
         );
     }
+
+    #[test]
+    fn rejects_mem_rsvmap_partial_overlap_and_truncated_terminator() {
+        // rsvmap starts at 48, mandatory 16-byte terminator ends at 64 (OK).
+        let ok = FdtHeader {
+            totalsize: 256,
+            off_dt_struct: 64,
+            off_dt_strings: 128,
+            off_mem_rsvmap: 48,
+            version: 17,
+            last_comp_version: 16,
+            boot_cpuid_phys: 0,
+            size_dt_strings: 64,
+            size_dt_struct: 64,
+        };
+        assert_eq!(validate_region_non_overlap(&ok), Ok(()));
+
+        // rsvmap starts at 56 -> terminator [56, 72) overlaps dt_struct [64, 128).
+        let mut partial_overlap = ok;
+        partial_overlap.off_mem_rsvmap = 56;
+        assert_eq!(
+            validate_region_non_overlap(&partial_overlap),
+            Err(DtboError::OverlappingRegions)
+        );
+
+        // rsvmap starts at dt_struct start (64) -> full overlap.
+        let mut same_start = ok;
+        same_start.off_mem_rsvmap = 64;
+        assert_eq!(
+            validate_region_non_overlap(&same_start),
+            Err(DtboError::OverlappingRegions)
+        );
+
+        // rsvmap starts at 248 -> [248, 264) exceeds totalsize 256.
+        let mut truncated = ok;
+        truncated.off_mem_rsvmap = 248;
+        assert_eq!(
+            validate_region_non_overlap(&truncated),
+            Err(DtboError::InvalidHeader(FdtError::BoundsOverflow))
+        );
+    }
 }
 
 #[cfg(kani)]
@@ -720,5 +780,22 @@ mod kani_proofs {
             ranges_overlap(a_s, a_e, b_s, b_e),
             ranges_overlap(b_s, b_e, a_s, a_e)
         );
+    }
+
+    #[kani::proof]
+    fn kani_region_triple_disjoint_sound() {
+        let a_s: usize = kani::any();
+        let a_e: usize = kani::any();
+        let b_s: usize = kani::any();
+        let b_e: usize = kani::any();
+        let c_s: usize = kani::any();
+        let c_e: usize = kani::any();
+        if is_region_triple_disjoint(a_s, a_e, b_s, b_e, c_s, c_e) {
+            assert!(!ranges_overlap(a_s, a_e, b_s, b_e));
+            assert!(!ranges_overlap(a_s, a_e, c_s, c_e));
+            assert!(!ranges_overlap(b_s, b_e, c_s, c_e));
+        }
+        assert!(is_region_triple_disjoint(40, 56, 56, 120, 120, 180));
+        assert!(!is_region_triple_disjoint(56, 72, 64, 128, 128, 192));
     }
 }

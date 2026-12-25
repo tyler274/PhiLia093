@@ -258,10 +258,15 @@ pub fn build_x86_boot_plan(
     if !hdr.relocatable_kernel && kernel_load != hdr.pref_address {
         return Err(DirectBootError::BadAlignment);
     }
+    let payload_len_u64 =
+        u64::try_from(hdr.payload_len).map_err(|_| DirectBootError::OutOfBounds)?;
     let footprint = if hdr.init_size > 0 {
+        if hdr.init_size < payload_len_u64 {
+            return Err(DirectBootError::OutOfBounds);
+        }
         hdr.init_size
     } else {
-        u64::try_from(hdr.payload_len).map_err(|_| DirectBootError::OutOfBounds)?
+        payload_len_u64
     };
     let kernel = PhysicalSpan::from_start_len(kernel_load, footprint)?;
     if let Some(cmd) = cmdline {
@@ -560,6 +565,13 @@ mod tests {
         assert_eq!(
             parse_x86_bzimage(&old),
             Err(DirectBootError::UnsupportedProtocol(0x0204))
+        );
+        // init_size smaller than payload_len rejected (prevents undersized kernel span).
+        let mut small_init = hdr;
+        small_init.init_size = (small_init.payload_len as u64).saturating_sub(1);
+        assert_eq!(
+            build_x86_boot_plan(&small_init, 0x0100_0000, None, None),
+            Err(DirectBootError::OutOfBounds)
         );
     }
 
