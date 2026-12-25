@@ -62,7 +62,7 @@ impl SecurityPolicyMode {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SecurityConfiguration {
     /// Optional ESP path to an Authenticode-signed PE container carrying a `.vdb` section
-    /// (for example `"\\EFI\\sprout\\vdb.efi"`).
+    /// (for example `"\\EFI\\philia093\\vdb.efi"`).
     #[serde(default, rename = "driver-blocklist")]
     pub driver_blocklist: Option<String>,
     /// When `true`, abort boot if the driver blocklist path is unset, missing, unsigned,
@@ -191,7 +191,10 @@ mod tests {
     #[test]
     fn security_accepts_blocklist_fields() {
         let items: &[(&str, TestValue<'_>)] = &[
-            ("driver-blocklist", TestValue::Str("\\EFI\\sprout\\vdb.efi")),
+            (
+                "driver-blocklist",
+                TestValue::Str("\\EFI\\philia093\\vdb.efi"),
+            ),
             ("driver-blocklist-required", TestValue::Bool(true)),
             ("driver-blocklist-min-epoch", TestValue::U32(7)),
             ("dma-lock-policy", TestValue::Str("best-effort")),
@@ -201,7 +204,7 @@ mod tests {
         let cfg = SecurityConfiguration::deserialize(map).expect("security config deserializes");
         assert_eq!(
             cfg.driver_blocklist.as_deref(),
-            Some("\\EFI\\sprout\\vdb.efi")
+            Some("\\EFI\\philia093\\vdb.efi")
         );
         assert!(cfg.driver_blocklist_required);
         assert_eq!(cfg.driver_blocklist_min_epoch, 7);

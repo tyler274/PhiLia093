@@ -1,5 +1,5 @@
 //! Declarative configuration for network-loaded UKIs (`uki-url`) and DeviceTree
-//! overlays (`.dtbo`) parsed from `sprout.toml` / `philia093.toml`.
+//! overlays (`.dtbo`) parsed from `philia093.toml`.
 
 use alloc::string::String;
 use alloc::vec::Vec;

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Headless aarch64-unknown-uefi QEMU boot smoke for Sprout / PhiLia093.
+# Headless aarch64-unknown-uefi QEMU boot smoke for PhiLia093.
 # Builds the aarch64 UEFI target and, when qemu-system-aarch64 and AAVMF
 # firmware are available, boots a minimal virt machine and checks serial output.
 # Usage: hack/dev/run/aarch64-smoke.sh [debug|release]
@@ -60,9 +60,9 @@ TMPDIR_SMOKE="$(mktemp -d)"
 trap 'rm -rf "${TMPDIR_SMOKE}"' EXIT
 
 ESP_DIR="${TMPDIR_SMOKE}/esp"
-mkdir -p "${ESP_DIR}/EFI/BOOT" "${ESP_DIR}/EFI/sprout"
+mkdir -p "${ESP_DIR}/EFI/BOOT" "${ESP_DIR}/EFI/philia093"
 cp "${EFI_BIN}" "${ESP_DIR}/EFI/BOOT/BOOTAA64.EFI"
-cat >"${ESP_DIR}/EFI/sprout/sprout.toml" <<'EOF'
+cat >"${ESP_DIR}/EFI/philia093/philia093.toml" <<'EOF'
 timeout = 0
 EOF
 
@@ -83,11 +83,11 @@ timeout "${TIMEOUT_SECS}" qemu-system-aarch64 \
 RC=$?
 set -e
 
-if grep -qiE 'sprout|philia' "${SERIAL_LOG}" 2>/dev/null; then
+if grep -qi 'philia' "${SERIAL_LOG}" 2>/dev/null; then
 	echo "PASS: aarch64-unknown-uefi booted under QEMU virt (${FIRMWARE})"
 	exit 0
 fi
 
-echo "ERROR: aarch64 QEMU boot (rc=${RC}) produced no Sprout/PhiLia banner" >&2
+echo "ERROR: aarch64 QEMU boot (rc=${RC}) produced no PhiLia093 banner" >&2
 cat "${SERIAL_LOG}" >&2 || true
 exit 1

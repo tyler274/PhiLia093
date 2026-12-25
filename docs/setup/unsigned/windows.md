@@ -1,8 +1,8 @@
-# Setup Sprout for Windows without Secure Boot
+# Setup PhiLia093 for Windows without Secure Boot
 
 ## Prerequisites
 
-- Secure Boot is disabled or configured to allow Sprout
+- Secure Boot is disabled or configured to allow PhiLia093
 - UEFI Windows installation
 
 ## Step 1: Base Installation
@@ -21,16 +21,16 @@ Please note that Windows Explorer will not let you see the drive letter `X:` whe
 You will need to use the command prompt or PowerShell to access the ESP.
 Standard editors can, however, be used to edit files on the ESP.
 
-Download the latest sprout.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
-For x86_64 systems, download the `sprout-x86_64.efi` file, and for ARM systems, download the `sprout-aarch64.efi` file.
-Copy the downloaded file to `X:\EFI\BOOT\sprout.efi` on your EFI System Partition.
+Download the latest philia093.efi release from the [GitHub releases page](https://github.com/tyler274/PhiLia093/releases).
+For x86_64 systems, download the `philia093-x86_64.efi` file, and for ARM systems, download the `philia093-aarch64.efi` file.
+Copy the downloaded file to `X:\EFI\BOOT\philia093.efi` on your EFI System Partition.
 
-## Step 2: Configure Sprout
+## Step 2: Configure PhiLia093
 
-Write the following file to `X:\sprout.toml`:
+Write the following file to `X:\philia093.toml`:
 
 ```toml
-# sprout configuration: version 1
+# philia093 configuration: version 1
 version = 1
 
 # global options.
@@ -39,9 +39,9 @@ version = 1
 autoconfigure = true
 ```
 
-## Step 3: Configure EFI Firmware to boot Sprout
+## Step 3: Configure EFI Firmware to boot PhiLia093
 
 It is not trivial to add an EFI boot entry inside Windows.
 However, most firmware lets you load arbitrary EFI files from the firmware settings.
 
-You can boot `\EFI\BOOT\sprout.efi` from firmware to boot Sprout.
+You can boot `\EFI\BOOT\philia093.efi` from firmware to boot PhiLia093.
