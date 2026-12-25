@@ -14,7 +14,7 @@ use log::warn;
 use uefi::Event;
 use uefi_raw::table::boot::{EventType, Tpl};
 
-/// Global allocator for all Sprout UEFI binaries using `eficore`.
+/// Global allocator for all PhiLia093 UEFI binaries using `eficore`.
 #[global_allocator]
 static ALLOCATOR: ElyMalloc = ElyMalloc;
 
@@ -26,8 +26,8 @@ unsafe extern "efiapi" fn on_exit_boot_services(_event: Event, _context: Option<
 
 /// RAII guard for the `EVT_SIGNAL_EXIT_BOOT_SERVICES` notification event.
 ///
-/// While held, firmware will invoke [`on_exit_boot_services`] if Sprout or a chainloaded
-/// child image calls `ExitBootServices`. If Sprout returns control to firmware instead,
+/// While held, firmware will invoke [`on_exit_boot_services`] if PhiLia093 or a chainloaded
+/// child image calls `ExitBootServices`. If PhiLia093 returns control to firmware instead,
 /// dropping this guard closes the event so firmware never invokes an unloaded callback.
 pub struct ExitBootServicesGuard(Option<Event>);
 

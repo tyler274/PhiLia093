@@ -15,8 +15,8 @@ use uefi_raw::table::runtime::VariableVendor;
 
 pub use eficore_abi::loader::start_image_with_options;
 
-/// Dedicated Sprout security EFI variable namespace for persistent anti-rollback state.
-const SPROUT_SECURITY_VARIABLES: VariableController = VariableController::new(VariableVendor(
+/// Dedicated PhiLia093 security EFI variable namespace for persistent anti-rollback state.
+const PHILIA093_SECURITY_VARIABLES: VariableController = VariableController::new(VariableVendor(
     guid!("7e3d4f90-2b6a-4c8f-9e12-5d0f8c3a6b41"),
 ));
 
@@ -28,7 +28,7 @@ pub const DRIVER_BLOCKLIST_MIN_EPOCH_VAR: &str = "SproutDriverBlocklistMinEpoch"
 /// Returns `Ok(None)` when the variable has never been written (`EFI_NOT_FOUND`), or `Err`
 /// if firmware read fails or the stored bytes fail `b"VDB1"` / non-zero validation.
 pub fn read_nv_blocklist_min_epoch() -> Result<Option<u32>> {
-    match SPROUT_SECURITY_VARIABLES.get_bytes(DRIVER_BLOCKLIST_MIN_EPOCH_VAR)? {
+    match PHILIA093_SECURITY_VARIABLES.get_bytes(DRIVER_BLOCKLIST_MIN_EPOCH_VAR)? {
         None => Ok(None),
         Some(raw) => Ok(Some(philia093_bls::decode_nv_epoch(&raw)?)),
     }
@@ -41,7 +41,7 @@ pub fn persist_nv_blocklist_min_epoch(epoch: u32) -> Result<()> {
         bail!("refusing to persist zero driver blocklist NV epoch");
     }
     let encoded = philia093_bls::encode_nv_epoch(epoch);
-    SPROUT_SECURITY_VARIABLES.set(
+    PHILIA093_SECURITY_VARIABLES.set(
         DRIVER_BLOCKLIST_MIN_EPOCH_VAR,
         &encoded,
         VariableClass::BootPersistent,

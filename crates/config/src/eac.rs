@@ -31,7 +31,7 @@ pub const EAC_REQUIRED_PCR_MASK: u32 = (1u32 << EAC_PCR_FIRMWARE)
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum EacProfileMode {
-    /// Profile disabled (default; preserves standard Sprout boot behavior).
+    /// Profile disabled (default; preserves standard PhiLia093 boot behavior).
     #[default]
     Disabled,
     /// Emit and measure policy settings without aborting boot on missing invariants.

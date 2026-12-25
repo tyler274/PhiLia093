@@ -10,7 +10,7 @@ use uefi::proto::console::text::Output;
 /// The global logger object.
 static LOGGER: Logger = Logger::new();
 
-/// Logging mechanism for Sprout.
+/// Logging mechanism for PhiLia093.
 /// Must be initialized to be used, as we use atomic pointers to store the output to write to.
 pub struct Logger {
     writer: AtomicPtr<Output>,

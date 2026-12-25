@@ -7,7 +7,7 @@ pub struct ZfsBootConfiguration {
     /// Name of the OpenZFS pool to open read-only after drivers load.
     pub pool: String,
     /// Optional dataset path to boot from (relative to `pool`, or full `pool/...`).
-    /// When unset, Sprout uses the pool's `bootfs` property, falling back to the pool root.
+    /// When unset, PhiLia093 uses the pool's `bootfs` property, falling back to the pool root.
     #[serde(default)]
     pub dataset: Option<String>,
     /// Optional read-only snapshot name on the selected dataset (`@<snapshot>`).

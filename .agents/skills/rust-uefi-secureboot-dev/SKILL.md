@@ -1,6 +1,6 @@
 ---
 name: rust-uefi-secureboot-dev
-description: Modern Rust 2024+ patterns for no_std UEFI bootloaders (such as Sprout), MI_SECURE UEFI memory allocators, Secure Boot PK/KEK/db enrollment, SBAT/UKI signing, and TPM2 PCR verification in headless OVMF + swtpm harnesses.
+description: Modern Rust 2024+ patterns for no_std UEFI bootloaders (such as PhiLia093), MI_SECURE UEFI memory allocators, Secure Boot PK/KEK/db enrollment, SBAT/UKI signing, and TPM2 PCR verification in headless OVMF + swtpm harnesses.
 ---
 
 # Rust 2024+ UEFI and Secure Boot Development
@@ -62,7 +62,7 @@ Bootloaders parse untrusted or externally stored inputs (FAT32 filesystems, BLS 
 ## 4. Secure Boot, UKI, SBAT, and TPM2 PCR Architecture
 
 ### Direct custom-key Secure Boot vs Shim
-- **Direct custom-key (Lanzaboote / Sprout native model)**: Firmware verifies the bootloader PE image and/or signed UKI directly against enrolled `db` (or `KEK`/`PK` hierarchy) via UEFI `LoadImage` (Security Architectural Protocol). Simpler attack surface, zero Shim dependency, full control over PCR7 authority.
+- **Direct custom-key (Lanzaboote / PhiLia093 native model)**: Firmware verifies the bootloader PE image and/or signed UKI directly against enrolled `db` (or `KEK`/`PK` hierarchy) via UEFI `LoadImage` (Security Architectural Protocol). Simpler attack surface, zero Shim dependency, full control over PCR7 authority.
 - **Shim + MOK model**: Required when booting under Microsoft 3rd-Party UEFI CA without custom `PK`/`KEK`/`db`. When supporting Shim, embed a valid `.sbat` PE section (generation metadata, comma-separated CSV rows) so revocations work cleanly without burning `dbx` space, and ensure chainloaded kernels verify via Shim Lock Protocol or `LoadImage`.
 
 ### UKI and Authenticode verification hygiene

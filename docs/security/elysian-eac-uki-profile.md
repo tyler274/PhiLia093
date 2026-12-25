@@ -8,7 +8,7 @@ Default behavior is unchanged: `mode = "disabled"`.
 
 ## Required Enforcing Baseline
 
-When `mode = "enforce"`, Sprout's config validator requires all of the
+When `mode = "enforce"`, PhiLia093's config validator requires all of the
 following invariants (fail-closed):
 
 - Kernel command-line tokens:
@@ -40,6 +40,6 @@ ca-min-epoch = 1
 
 ## Secrets Policy
 
-Sprout stores **no** signing keys, CA certificates, or anti-cheat enrollment
+PhiLia093 stores **no** signing keys, CA certificates, or anti-cheat enrollment
 tokens in this repository. All signing material is managed offline inside the
 operator's air-gapped HSM during the enrollment ceremony.

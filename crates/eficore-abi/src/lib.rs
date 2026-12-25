@@ -1,4 +1,4 @@
-//! Audited low-level UEFI ABI, FFI, and hardware-register primitives for Sprout.
+//! Audited low-level UEFI ABI, FFI, and hardware-register primitives for PhiLia093.
 //!
 //! All `unsafe` in `philia093-eficore` lives in this crate behind documented,
 //! minimal safe APIs so `philia093-eficore` can enforce `#![forbid(unsafe_code)]`.

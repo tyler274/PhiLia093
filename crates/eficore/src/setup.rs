@@ -15,7 +15,7 @@ pub fn init() -> core::result::Result<(), &'static str> {
         return Err(error);
     }
 
-    // Initialize the logger for Sprout.
+    // Initialize the logger for PhiLia093.
     // NOTE: This cannot use a result type as errors need to be printed
     // using the logger, which is not initialized until this returns.
     logger::init();

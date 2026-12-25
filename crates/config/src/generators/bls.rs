@@ -27,7 +27,7 @@ pub struct BlsConfiguration {
     #[serde(default, rename = "uki-path")]
     pub uki_path: Option<String>,
     /// Whether to also read the Extended Boot Loader Partition, which is the partition with the
-    /// XBOOTLDR type on the same disk as the partition Sprout was loaded from. Its entries are
+    /// XBOOTLDR type on the same disk as the partition PhiLia093 was loaded from. Its entries are
     /// sorted with the others, and their paths are on that partition, so an action has to use
     /// the `$entry-root` value to find them, such as `$entry-root\\$chainload`. Its unified kernel
     /// images are always in `\\EFI\\Linux`.
@@ -46,7 +46,7 @@ pub struct BlsConfiguration {
 
 impl BlsConfiguration {
     /// The device of the stamped BLS path `bls_path`, which is everything up to the last slash,
-    /// and which is empty for a path on the partition Sprout was loaded from.
+    /// and which is empty for a path on the partition PhiLia093 was loaded from.
     pub fn root_of(bls_path: &str) -> &str {
         if bls_path.starts_with("zfs:")
             && let Some(index) = bls_path.find(":/")

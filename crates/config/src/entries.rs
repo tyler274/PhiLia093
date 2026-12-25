@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Declares a boot entry to display in the boot menu.
 ///
-/// Entries are the user-facing concept of Sprout, making it possible
+/// Entries are the user-facing concept of PhiLia093, making it possible
 /// to run a set of actions with a specific context.
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct EntryDeclaration {

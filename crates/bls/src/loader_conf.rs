@@ -103,7 +103,7 @@ impl RebootOnError {
     }
 }
 
-/// The settings Sprout understands from a `loader.conf` file.
+/// The settings PhiLia093 understands from a `loader.conf` file.
 /// Reference: <https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html>
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct LoaderConf {

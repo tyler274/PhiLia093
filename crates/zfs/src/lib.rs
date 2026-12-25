@@ -1,4 +1,4 @@
-//! Pure-Rust `#![no_std]` read-only OpenZFS helpers for Sprout, backed by `elysia-zfs`.
+//! Pure-Rust `#![no_std]` read-only OpenZFS helpers for PhiLia093, backed by `elysia-zfs`.
 //!
 //! This crate has no UEFI dependencies so URI parsing, vdev selection, mirror failover,
 //! and dataset/snapshot lookup can be unit-tested on non-UEFI host targets.

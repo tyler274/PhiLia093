@@ -60,7 +60,7 @@ pub use uki::{
 };
 
 /// Represents a parsed BLS entry.
-/// Fields unrelated to Sprout are not included.
+/// Fields unrelated to PhiLia093 are not included.
 #[derive(Default, Debug, Clone)]
 pub struct BlsEntry {
     /// The title of the entry.
@@ -232,7 +232,7 @@ impl FromStr for BlsEntry {
 }
 
 impl BlsEntry {
-    /// Checks if this BLS entry is something we can actually boot in Sprout.
+    /// Checks if this BLS entry is something we can actually boot in PhiLia093.
     pub fn is_valid(&self) -> bool {
         self.linux.is_some() || self.efi.is_some() || self.uki.is_some()
     }
@@ -901,7 +901,7 @@ mod tests {
     }
 
     #[test]
-    fn uki_title_and_version_keep_the_sprout_fallbacks_outside_strict_mode() {
+    fn uki_title_and_version_keep_the_philia093_fallbacks_outside_strict_mode() {
         // The long VERSION would be added to the title, so it is not used.
         let sections = uki_sections(&[(
             ".osrel",

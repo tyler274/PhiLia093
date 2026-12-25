@@ -3,7 +3,7 @@
 # Do not add uefi or uefi-raw as dependencies.
 [package]
 name = "philia093-parsing"
-description = "Sprout Parsing Utilities (UEFI-free)"
+description = "PhiLia093 Parsing Utilities (UEFI-free)"
 readme = "README.md"
 license.workspace = true
 version.workspace = true

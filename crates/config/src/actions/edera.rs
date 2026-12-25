@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// The configuration of the edera action which boots the Edera hypervisor.
 /// Edera is based on Xen but modified significantly with a Rust stack.
-/// Sprout is a component of the Edera stack and provides the boot functionality of Xen.
+/// PhiLia093 is a component of the Edera stack and provides the boot functionality of Xen.
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct EderaConfiguration {
     /// The path to the Xen hypervisor EFI image.

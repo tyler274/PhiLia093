@@ -1,6 +1,6 @@
 [package]
 name = "philia093-eficore"
-description = "Sprout EFI Core"
+description = "PhiLia093 EFI Core"
 readme = "README.md"
 license.workspace = true
 version.workspace = true

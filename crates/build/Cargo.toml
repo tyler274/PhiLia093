@@ -1,6 +1,6 @@
 [package]
 name = "philia093-build"
-description = "Sprout Build Tools"
+description = "PhiLia093 Build Tools"
 readme = "README.md"
 license.workspace = true
 version.workspace = true

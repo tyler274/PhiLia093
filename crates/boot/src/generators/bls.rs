@@ -73,7 +73,7 @@ fn bootable_entry(
     initrds: &[String],
     entry_root: &str,
 ) -> BootableEntry {
-    // Produce a new sprout context for the entry with the extracted values.
+    // Produce a new philia093 context for the entry with the extracted values.
     let mut context = context.fork();
 
     let title_base = entry.title().unwrap_or_else(|| name.to_string());
@@ -91,7 +91,7 @@ fn bootable_entry(
     };
 
     // The device that the files of the entry are on, for a path like "$entry-root\\$chainload".
-    // It is empty for the partition that Sprout was loaded from.
+    // It is empty for the partition that PhiLia093 was loaded from.
     context.set("entry-root", entry_root.to_string());
     context.set("title-base", title_base);
     context.set("title", title_full);
@@ -382,7 +382,7 @@ fn generate_type1(
         };
         entry.boot_counter = boot_counter;
 
-        // Ignore entries that are not valid for Sprout.
+        // Ignore entries that are not valid for PhiLia093.
         if !entry.is_valid() {
             continue;
         }
@@ -728,7 +728,7 @@ fn generate_partition(
     Ok(entries)
 }
 
-/// Finds the root of the Extended Boot Loader Partition on the disk that Sprout was loaded from,
+/// Finds the root of the Extended Boot Loader Partition on the disk that PhiLia093 was loaded from,
 /// as the text of the device with a trailing slash. None if there is no such partition.
 fn xbootldr_root(context: &Rc<SproutContext>) -> Result<Option<String>> {
     let Some(path) = eficore::xbootldr::find_xbootldr(context.root().loaded_image_path()?)? else {

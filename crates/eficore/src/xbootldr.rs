@@ -24,7 +24,7 @@ fn device_nodes(path: &DevicePath) -> Vec<&DevicePathNode> {
 }
 
 /// Find the Extended Boot Loader Partition on the same disk as the partition at `path`,
-/// which is usually the EFI system partition that Sprout was loaded from. Only a partition
+/// which is usually the EFI system partition that PhiLia093 was loaded from. Only a partition
 /// that has a filesystem the firmware can read is found. Returns the device path of its
 /// filesystem, or None if there is no such partition, such as on a disk without a GPT.
 pub fn find_xbootldr(path: &DevicePath) -> Result<Option<Box<DevicePath>>> {

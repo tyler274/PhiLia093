@@ -106,7 +106,7 @@ pub fn add_generator(
         uki_path: None,
         // Every filesystem is scanned, including the Extended Boot Loader Partition, which
         // gets a generator of its own, unless strict mode reads it with the generator of the
-        // partition that Sprout was loaded from.
+        // partition that PhiLia093 was loaded from.
         xbootldr: strict,
         pin_names: true,
     };
