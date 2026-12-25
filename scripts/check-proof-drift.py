@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Verify proof-to-code co-location, real symbol bindings, and constant parity.
 
-Reads ``formal/proof-manifest.toml`` (stdlib ``tomllib`` only) and checks:
+Reads ``formal/proof-manifest.toml`` plus any sorted ``*.toml`` drop-in
+fragments under ``formal/proof-manifest.d/`` (stdlib ``tomllib`` only) and
+checks:
 1. Every ``formal/verus/*.rs`` and ``formal/lean/**/*.lean`` file (plus any
    ``crates/*/verus/*.rs`` when present) is registered in the manifest with no
    duplicate or stale entries.
@@ -315,8 +317,69 @@ def discover_orphan_crates(repo_root: Path) -> list[str]:
     return sorted(orphans)
 
 
-def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dict[str, int]]:
-    """Validate ``manifest_path`` against ``repo_root``. Returns (errors, stats)."""
+def load_manifest_entries(
+    manifest_path: Path,
+    manifest_dir: Path | None = None,
+) -> tuple[dict[str, object], list[tuple[str, object]], list[str]]:
+    """Load ratchet table and combined ``[[entry]]`` list from manifest and drop-in dir."""
+    errors: list[str] = []
+    if not manifest_path.is_file():
+        return ({}, [], [f"manifest missing: {manifest_path}"])
+
+    try:
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        return ({}, [], [f"invalid TOML in {manifest_path}: {exc}"])
+
+    ratchet = manifest.get("ratchet", {})
+    if not isinstance(ratchet, dict):
+        errors.append("[ratchet] must be a table")
+        ratchet = {}
+
+    raw_entries = manifest.get("entry", [])
+    if not isinstance(raw_entries, list):
+        return (ratchet, [], errors + ["[[entry]] must be a list of tables"])
+
+    combined: list[tuple[str, object]] = [
+        (manifest_path.name, entry) for entry in raw_entries
+    ]
+
+    dropin_dir = (
+        manifest_dir
+        if manifest_dir is not None
+        else manifest_path.parent / "proof-manifest.d"
+    )
+    if dropin_dir.is_dir():
+        for frag in sorted(dropin_dir.glob("*.toml")):
+            if not frag.is_file():
+                continue
+            try:
+                frag_data = tomllib.loads(frag.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError as exc:
+                errors.append(f"invalid TOML in drop-in {frag.name}: {exc}")
+                continue
+            if "ratchet" in frag_data:
+                errors.append(
+                    f"drop-in fragment {frag.name} must not define [ratchet]"
+                )
+            frag_entries = frag_data.get("entry", [])
+            if not isinstance(frag_entries, list):
+                errors.append(
+                    f"drop-in fragment {frag.name}: [[entry]] must be a list of tables"
+                )
+                continue
+            for entry in frag_entries:
+                combined.append((frag.name, entry))
+
+    return (ratchet, combined, errors)
+
+
+def check_manifest(
+    repo_root: Path,
+    manifest_path: Path,
+    manifest_dir: Path | None = None,
+) -> tuple[list[str], dict[str, int]]:
+    """Validate ``manifest_path`` (and drop-in fragments) against ``repo_root``. Returns (errors, stats)."""
     errors: list[str] = []
     stats = {
         "proofs_on_disk": 0,
@@ -325,17 +388,14 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
         "orphan_crates": 0,
         "symbols_checked": 0,
         "constants_checked": 0,
+        "dropin_fragments": 0,
     }
 
+    ratchet, entries, load_errors = load_manifest_entries(manifest_path, manifest_dir)
+    errors.extend(load_errors)
     if not manifest_path.is_file():
-        return ([f"manifest missing: {manifest_path}"], stats)
+        return (errors, stats)
 
-    try:
-        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
-        return ([f"invalid TOML in {manifest_path}: {exc}"], stats)
-
-    ratchet = manifest.get("ratchet", {})
     max_unbound = ratchet.get("max_unbound_proofs")
     max_orphans = ratchet.get("max_orphan_crates")
     if not isinstance(max_unbound, int) or isinstance(max_unbound, bool) or max_unbound < 0:
@@ -343,9 +403,7 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
     if not isinstance(max_orphans, int) or isinstance(max_orphans, bool) or max_orphans < 0:
         errors.append("ratchet.max_orphan_crates must be a non-negative integer")
 
-    entries = manifest.get("entry", [])
-    if not isinstance(entries, list):
-        return (["[[entry]] must be a list of tables"], stats)
+    stats["dropin_fragments"] = len({src for src, _ in entries if src != manifest_path.name})
 
     on_disk = discover_proof_files(repo_root)
     on_disk_set = set(on_disk)
@@ -368,16 +426,16 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
         return const_cache[p]
 
     unbound_count = 0
-    for idx, entry in enumerate(entries):
+    for idx, (source_name, entry) in enumerate(entries):
         if not isinstance(entry, dict):
-            errors.append(f"entry[{idx}] must be a table")
+            errors.append(f"{source_name}: entry[{idx}] must be a table")
             continue
         proof_rel = entry.get("proof")
         if not isinstance(proof_rel, str) or not proof_rel:
-            errors.append(f"entry[{idx}].proof must be a non-empty string")
+            errors.append(f"{source_name}: entry[{idx}].proof must be a non-empty string")
             continue
         if proof_rel in seen_proofs:
-            errors.append(f"duplicate manifest entry for proof: {proof_rel}")
+            errors.append(f"duplicate manifest entry for proof: {proof_rel} (in {source_name})")
             continue
         seen_proofs.add(proof_rel)
 
@@ -505,11 +563,18 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Path to proof-manifest.toml (default: <repo-root>/formal/proof-manifest.toml).",
     )
+    parser.add_argument(
+        "--manifest-dir",
+        type=Path,
+        default=None,
+        help="Optional drop-in fragment directory (default: <manifest-parent>/proof-manifest.d).",
+    )
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
     manifest_path = (args.manifest or (repo_root / "formal" / "proof-manifest.toml")).resolve()
+    manifest_dir = args.manifest_dir.resolve() if args.manifest_dir is not None else None
 
-    errors, stats = check_manifest(repo_root, manifest_path)
+    errors, stats = check_manifest(repo_root, manifest_path, manifest_dir)
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

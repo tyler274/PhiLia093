@@ -396,8 +396,7 @@ mod kani_proofs {
 
     #[kani::proof]
     fn sbat_block_size_512_rounding_is_nonzero_multiple() {
-        let len: usize = kani::any();
-        kani::assume(len <= 4096);
+        let len: usize = kani::any::<usize>() % 4097;
         let needed = len.div_ceil(SBAT_BLOCK_SIZE).max(1) * SBAT_BLOCK_SIZE;
         assert!(needed >= SBAT_BLOCK_SIZE);
         assert!(needed >= len);

@@ -64,9 +64,9 @@ jobs:
         rustup toolchain install nightly --profile minimal --component miri,rust-src
         cargo +nightly miri setup
 
-    - name: run miri (-Zmiri-tree-borrows) on pure-safe workspace crates
+    - name: run miri (-Zmiri-tree-borrows -Zmiri-strict-provenance) on pure-safe workspace crates
       env:
-        MIRIFLAGS: "-Zmiri-tree-borrows"
+        MIRIFLAGS: "-Zmiri-tree-borrows -Zmiri-strict-provenance"
       run: cargo +nightly miri test -p philia093-bls -p philia093-build -p philia093-parsing -p philia093-config
 
     - name: run miri (-Zmiri-tree-borrows) on philia093-nixos-tool

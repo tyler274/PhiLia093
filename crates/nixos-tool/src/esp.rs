@@ -623,10 +623,18 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(6)]
     fn select_kept_generations_preserves_current_and_booted() {
-        let id0: u64 = kani::any();
-        let id1: u64 = kani::any();
-        let id2: u64 = kani::any();
-        kani::assume(id0 >= id1 && id1 >= id2);
+        let mut id0: u64 = kani::any();
+        let mut id1: u64 = kani::any();
+        let mut id2: u64 = kani::any();
+        if id0 < id1 {
+            core::mem::swap(&mut id0, &mut id1);
+        }
+        if id1 < id2 {
+            core::mem::swap(&mut id1, &mut id2);
+        }
+        if id0 < id1 {
+            core::mem::swap(&mut id0, &mut id1);
+        }
         let ids = [id0, id1, id2];
 
         let cur0: bool = kani::any();
@@ -634,8 +642,7 @@ mod kani_proofs {
         let cur2: bool = kani::any();
         let curs = [cur0, cur1, cur2];
 
-        let limit_val: usize = kani::any();
-        kani::assume(limit_val <= 3);
+        let limit_val: usize = kani::any::<usize>() % 4;
         let limit = (limit_val > 0).then_some(limit_val);
 
         let booted_present: bool = kani::any();

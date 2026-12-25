@@ -296,7 +296,9 @@ mod kani_proofs {
     fn boot_counter_parse_exact_on_symbolic_digits() {
         let left: u8 = kani::any();
         let done: u8 = kani::any();
-        kani::assume(left <= 9 && done <= 9);
+        if left > 9 || done > 9 {
+            return;
+        }
 
         let left_only = [b'g', b'+', b'0' + left];
         let s_left = core::str::from_utf8(&left_only).expect("ASCII");
@@ -332,9 +334,11 @@ mod kani_proofs {
         const STEMS: [&str; 10] = [
             "", "+", "+1", "a+", "a+0", "a+3", "a+2-1", "a+0-3", "a+1-", "a+b+2-0",
         ];
-        let idx: usize = kani::any();
-        kani::assume(idx < STEMS.len());
-        let stem = STEMS[idx];
+        let idx: u8 = kani::any();
+        if usize::from(idx) >= STEMS.len() {
+            return;
+        }
+        let stem = STEMS[usize::from(idx)];
         let (id, counter) = BootCounter::parse(stem);
         if counter.is_some() {
             assert!(!id.is_empty());
@@ -353,8 +357,11 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(6)]
     fn boot_counter_reaches_bad_in_exact_steps() {
-        let tries_left: u32 = kani::any();
-        kani::assume(tries_left <= 4);
+        let tries_left_u8: u8 = kani::any();
+        if tries_left_u8 > 4 {
+            return;
+        }
+        let tries_left = u32::from(tries_left_u8);
         let mut c = BootCounter::new(tries_left, 0);
         let mut steps = 0u32;
         while !c.is_bad() {
@@ -386,11 +393,13 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(4)]
     fn compare_versions_reflexive_and_antisymmetric() {
-        let ia: usize = kani::any();
-        let ib: usize = kani::any();
-        kani::assume(ia < VERSION_SAMPLES.len() && ib < VERSION_SAMPLES.len());
-        let a = VERSION_SAMPLES[ia];
-        let b = VERSION_SAMPLES[ib];
+        let ia: u8 = kani::any();
+        let ib: u8 = kani::any();
+        if usize::from(ia) >= VERSION_SAMPLES.len() || usize::from(ib) >= VERSION_SAMPLES.len() {
+            return;
+        }
+        let a = VERSION_SAMPLES[usize::from(ia)];
+        let b = VERSION_SAMPLES[usize::from(ib)];
         assert_eq!(compare_versions(a, a), Ordering::Equal);
         assert_eq!(compare_versions(a, b), compare_versions(b, a).reverse());
     }
@@ -399,10 +408,9 @@ mod kani_proofs {
     #[kani::unwind(4)]
     fn compare_versions_transitive() {
         const CORE_SAMPLES: [&str; 8] = ["", "~", "-", ".", "0", "1", "A", "a"];
-        let ia: usize = kani::any();
-        let ib: usize = kani::any();
-        let ic: usize = kani::any();
-        kani::assume(ia < CORE_SAMPLES.len() && ib < CORE_SAMPLES.len() && ic < CORE_SAMPLES.len());
+        let ia = usize::from(kani::any::<u8>() & 7);
+        let ib = usize::from(kani::any::<u8>() & 7);
+        let ic = usize::from(kani::any::<u8>() & 7);
         let a = CORE_SAMPLES[ia];
         let b = CORE_SAMPLES[ib];
         let c = CORE_SAMPLES[ic];
