@@ -187,43 +187,43 @@ mod tests {
 
     #[test]
     fn pe_sbat_policy_accepts_current_and_rejects_downgraded_and_missing_passes() {
-        let policy = b"sbat,1,2024010900\nsprout-test,2\n";
-        let pe_ok = minimal_pe_with_sbat(b"sbat,1,SBAT\nsprout-test,2,Edera\n\0");
+        let policy = b"sbat,1,2024010900\nphilia-test,2\n";
+        let pe_ok = minimal_pe_with_sbat(b"sbat,1,SBAT\nphilia-test,2,Edera\n\0");
         assert!(verify_pe_sbat(&pe_ok, policy).is_ok());
 
-        let pe_old = minimal_pe_with_sbat(b"sbat,1,SBAT\nsprout-test,1,Edera\n\0");
+        let pe_old = minimal_pe_with_sbat(b"sbat,1,SBAT\nphilia-test,1,Edera\n\0");
         assert!(verify_pe_sbat(&pe_old, policy).is_err());
     }
 
     #[test]
     fn valid_sbat_satisfies_policy() {
-        let policy = b"sbat,1,2024010900\nsprout-test,2\n\0";
-        let image_sbat = b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim\nsprout-test,2,Edera,sprout-test,0.0.31,https://sprout.edera.dev\n\0\0\0";
+        let policy = b"sbat,1,2024010900\nphilia-test,2\n\0";
+        let image_sbat = b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim\nphilia-test,2,Edera,philia-test,0.0.31,https://philia.elysian.local\n\0\0\0";
         verify_sbat_against_policy(image_sbat, policy).expect("matching generation passes");
     }
 
     #[test]
     fn downgraded_sbat_is_rejected() {
-        let policy = b"sbat,1,2024010900\nsprout-test,2\n";
-        let image_sbat = b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim\nsprout-test,1,Edera,sprout-test,0.0.31,https://sprout.edera.dev\n";
+        let policy = b"sbat,1,2024010900\nphilia-test,2\n";
+        let image_sbat = b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim\nphilia-test,1,Edera,philia-test,0.0.31,https://philia.elysian.local\n";
         let err = verify_sbat_against_policy(image_sbat, policy)
             .expect_err("revoked generation must fail closed");
         let msg = format!("{err:#}");
-        assert!(msg.contains("sprout-test"));
+        assert!(msg.contains("philia-test"));
         assert!(msg.contains("revoked"));
     }
 
     #[test]
     fn duplicate_policy_keeps_highest_floor_and_duplicate_image_keeps_lowest_claim() {
-        let policy = b"sbat,1,2024010900\nsprout-test,3\nsprout-test,1\n";
-        let image_sbat = b"sbat,1,SBAT\nsprout-test,4\nsprout-test,2\n";
+        let policy = b"sbat,1,2024010900\nphilia-test,3\nphilia-test,1\n";
+        let image_sbat = b"sbat,1,SBAT\nphilia-test,4\nphilia-test,2\n";
         assert!(verify_sbat_against_policy(image_sbat, policy).is_err());
     }
 
     #[test]
     fn malformed_and_trailing_non_nul_bytes_fail_closed() {
-        let policy = b"sbat,1,2024010900\nsprout-test,2\n";
-        assert!(verify_sbat_against_policy(b"sprout-test,2\n", policy).is_err());
+        let policy = b"sbat,1,2024010900\nphilia-test,2\n";
+        assert!(verify_sbat_against_policy(b"philia-test,2\n", policy).is_err());
         assert!(verify_sbat_against_policy(b"sbat,1,SBAT\0garbage", policy).is_err());
         assert!(verify_sbat_against_policy(b"sbat,0,SBAT\n", policy).is_err());
         assert!(parse_sbat_policy(b"not-sbat,2\n").is_err());

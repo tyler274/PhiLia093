@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ALLOWLIST="${STALE_BRAND_ALLOWLIST:-${ROOT_DIR}/scripts/stale-brand-allowlist.txt}"
-MAX_ALLOWLIST_ENTRIES=63
+MAX_ALLOWLIST_ENTRIES=60
 PATTERN='\bmoss\b|\bcurie\b|\bsprout\b|CURIE_|SPROUT_|MOSS_'
 
 self_test() {
