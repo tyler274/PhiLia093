@@ -7,6 +7,7 @@
 
 pub mod boot_info;
 pub mod header;
+pub mod segment;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -18,6 +19,10 @@ pub use boot_info::{
 pub use header::{
     AddressTag, Architecture, FramebufferTag, HEADER_LEN, HEADER_MAGIC, HeaderTag, HeaderTagType,
     MAX_HEADER_SEARCH_BYTES, ParsedHeader, RelocatableTag, parse_header,
+};
+pub use segment::{
+    LoadSegment, MAX_LOAD_SEGMENTS, SEGMENT_PAGE_SIZE, SegmentPlan, copy_segment_checked,
+    page_ranges_overlap, plan_address_tag_load, plan_elf64_load,
 };
 
 /// Required alignment (in bytes) for Multiboot2 headers and tags.
@@ -79,6 +84,16 @@ pub enum Multiboot2Error {
     Overflow,
     /// Boot info writer has already been finalized with an `End` tag.
     AlreadyFinalized,
+    /// Load segment header or sizes were malformed or invalid.
+    InvalidSegment,
+    /// Load segment exceeded image or destination buffer bounds.
+    SegmentOutOfBounds,
+    /// Two segments (or a segment and boot-info/module region) overlap at 4 KiB page granularity.
+    OverlappingSegments,
+    /// Image declared more than [`MAX_LOAD_SEGMENTS`] loadable segments.
+    TooManySegments,
+    /// Kernel entry point does not lie within any loaded segment.
+    EntryOutsideSegments,
 }
 
 /// Rounds `value` up to the next multiple of [`TAG_ALIGN`] (8 bytes).

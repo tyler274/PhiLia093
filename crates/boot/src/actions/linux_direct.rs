@@ -10,11 +10,17 @@
 use crate::context::SproutContext;
 use crate::linux_direct::PhysicalSpan;
 #[cfg(target_arch = "aarch64")]
-use crate::linux_direct::{build_arm64_boot_plan, parse_arm64_image};
+use crate::linux_direct::{
+    build_arm64_boot_plan, parse_arm64_image, stage_arm64_image_checked,
+    validate_spans_page_disjoint,
+};
 #[cfg(not(target_arch = "aarch64"))]
-use crate::linux_direct::{build_x86_boot_plan, parse_x86_bzimage};
+use crate::linux_direct::{
+    build_x86_boot_plan, parse_x86_bzimage, stage_x86_bzimage_checked, validate_spans_page_disjoint,
+};
 use alloc::format;
 use alloc::rc::Rc;
+use alloc::vec;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
 use eficore::platform::tpm::PlatformTpm;
@@ -125,24 +131,58 @@ pub fn linux_direct(
         .map_err(|err| anyhow::anyhow!("invalid Linux direct cmdline span: {:?}", err))?;
 
     #[cfg(not(target_arch = "aarch64"))]
-    let plan = {
+    let (plan, staged_bytes) = {
         let header = parse_x86_bzimage(&kernel_bytes)
             .map_err(|err| anyhow::anyhow!("invalid Linux direct kernel header: {:?}", err))?;
         let load_addr = configuration.load_address.unwrap_or(header.pref_address);
-        build_x86_boot_plan(&header, load_addr, initrd_span, Some(cmdline_span))
-            .map_err(|err| anyhow::anyhow!("invalid Linux direct x86_64 boot plan: {:?}", err))?
+        let plan = build_x86_boot_plan(&header, load_addr, initrd_span, Some(cmdline_span))
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct x86_64 boot plan: {:?}", err))?;
+        let stage_len = usize::try_from(header.init_size)
+            .map_err(|_| anyhow::anyhow!("Linux direct x86_64 init_size overflows usize"))?;
+        let mut buf = vec![0u8; stage_len];
+        let copied = stage_x86_bzimage_checked(&kernel_bytes, &header, &mut buf)
+            .map_err(|err| anyhow::anyhow!("Linux direct x86_64 staging failed: {:?}", err))?;
+        buf.truncate(copied);
+        (plan, buf)
     };
 
     #[cfg(target_arch = "aarch64")]
-    let plan = {
+    let (plan, staged_bytes) = {
         let header = parse_arm64_image(&kernel_bytes)
             .map_err(|err| anyhow::anyhow!("invalid Linux direct kernel header: {:?}", err))?;
         let load_base = configuration
             .load_address
             .unwrap_or(DEFAULT_ARM64_LOAD_BASE);
-        build_arm64_boot_plan(&header, load_base, initrd_span, Some(cmdline_span))
-            .map_err(|err| anyhow::anyhow!("invalid Linux direct aarch64 boot plan: {:?}", err))?
+        let plan = build_arm64_boot_plan(&header, load_base, initrd_span, Some(cmdline_span))
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct aarch64 boot plan: {:?}", err))?;
+        let stage_len = usize::try_from(header.image_size)
+            .map_err(|_| anyhow::anyhow!("Linux direct aarch64 image_size overflows usize"))?;
+        let mut buf = vec![0u8; stage_len];
+        let copied = stage_arm64_image_checked(&kernel_bytes, &header, &mut buf)
+            .map_err(|err| anyhow::anyhow!("Linux direct aarch64 staging failed: {:?}", err))?;
+        buf.truncate(copied);
+        (plan, buf)
     };
+
+    let mut page_spans = vec![plan.kernel, cmdline_span];
+    if let Some(span) = initrd_span {
+        page_spans.push(span);
+    }
+    if let Some(ref dtb) = dtb_bytes
+        && !dtb.is_empty()
+    {
+        page_spans.push(
+            PhysicalSpan::from_start_len(
+                dtb.as_ptr() as usize as u64,
+                u64::try_from(dtb.len())
+                    .map_err(|_| anyhow::anyhow!("Linux direct DTB length overflow"))?,
+            )
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct DTB span: {:?}", err))?,
+        );
+    }
+    validate_spans_page_disjoint(&page_spans).map_err(|err| {
+        anyhow::anyhow!("Linux direct handoff spans share a 4 KiB page: {:?}", err)
+    })?;
 
     PlatformTpm::log_event(
         PlatformTpm::PCR_KERNEL_PARAMETERS,
@@ -177,18 +217,20 @@ pub fn linux_direct(
         bail!("Linux direct handover already in progress or exited");
     };
 
-    // Fail closed before `before_handoff`, committing `HANDOVER_LATCH` to `EXITED`, or calling
-    // `ExitBootServices`: physical segment relocation (`bzImage` protected-mode payload /
-    // `aarch64` `Image` copy plus `boot_params` e820 or FDT fixup) is not yet implemented.
-    // Jumping directly to `plan.kernel.start` would enter uninitialized memory.
-    let _ = plan;
+    // Kernel payload and BSS tail have been validated, checked for 4 KiB page non-overlap across
+    // `[kernel, initrd, cmdline, dtb]`, and staged inside safe memory. Final physical placement
+    // and architecture trampoline (`boot_params` e820 / FDT fixup) remain outside
+    // `#![forbid(unsafe_code)]`; fail closed prior to `before_handoff` / `ExitBootServices`.
+    let staged_len = staged_bytes.len();
+    let _ = (plan, staged_bytes);
     let _ = HANDOVER_LATCH.try_abort(generation);
     let _ = HANDOVER_LATCH.try_reset_after_abort(generation);
     drop(dtb_bytes);
     drop(initrd_bytes);
     drop(kernel_bytes);
     bail!(
-        "Linux direct kernel segment relocation is not yet implemented; \
-         refusing handover before ExitBootServices"
+        "Linux direct kernel validated and staged ({} bytes), but fixed physical placement \
+         is not yet wired in eficore-abi; refusing handover before ExitBootServices",
+        staged_len
     )
 }

@@ -33,6 +33,8 @@ fn generate_base(
         bls::generate(context, bls)
     } else if let Some(list) = &generator.list {
         list::generate(context, list)
+    } else if let Some(zfs_rb) = &generator.zfs_rollback {
+        zfs_rollback::generate(context, zfs_rb)
     } else {
         bail!("unknown generator configuration");
     }

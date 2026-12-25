@@ -2,6 +2,7 @@ use crate::generators::bls::BlsConfiguration;
 use crate::generators::list::ListConfiguration;
 use crate::generators::matrix::MatrixConfiguration;
 use crate::generators::variants::VariantChoice;
+use crate::generators::zfs_rollback::ZfsRollbackConfiguration;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -18,6 +19,9 @@ pub mod matrix;
 
 /// Configuration for generator variants.
 pub mod variants;
+
+/// Configuration for the read-only OpenZFS rollback snapshot generator.
+pub mod zfs_rollback;
 
 /// Declares a generator configuration.
 /// Generators allow generating entries at runtime based on a set of data.
@@ -44,6 +48,9 @@ pub struct GeneratorDeclaration {
     /// List generator configuration.
     /// Allows you to specify a list of values to generate an entry from.
     pub list: Option<ListConfiguration>,
+    /// Read-only OpenZFS `elysian-rebuild-gen-*` rollback snapshot generator configuration.
+    #[serde(default, rename = "zfs-rollback")]
+    pub zfs_rollback: Option<ZfsRollbackConfiguration>,
     /// Variants to apply to every entry produced by the generator.
     /// Each key is an axis, and each axis has a list of choices. Every generated entry
     /// is multiplied by every combination of choices, one choice from each axis.

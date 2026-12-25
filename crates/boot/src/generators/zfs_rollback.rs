@@ -7,9 +7,10 @@ use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use eficore::zfs::{MAX_ROLLBACK_ENVIRONMENTS, RollbackBootEnv, enumerate_rollback_boot_envs};
 use philia093_config::entries::EntryDeclaration;
+use philia093_config::generators::zfs_rollback::ZfsRollbackConfiguration;
 
 /// Shared `sort_name` group key used to collapse rollback snapshots into one submenu.
 pub const ZFS_ROLLBACK_GROUP_KEY: &str = "zfs-rollback";
@@ -66,4 +67,20 @@ pub fn generate_rollback_entries(
     let pool = eficore::zfs::open_pool(pool_name)?;
     let envs = enumerate_rollback_boot_envs(&pool, dataset, max_entries)?;
     Ok(entries_from_rollback_envs(context, &envs))
+}
+
+/// Validates `configuration` and generates grouped read-only rollback entries.
+pub fn generate(
+    context: Rc<SproutContext>,
+    configuration: &ZfsRollbackConfiguration,
+) -> Result<Vec<BootableEntry>> {
+    let pool = configuration.pool.trim();
+    if pool.is_empty() {
+        bail!("zfs-rollback generator requires a non-empty pool name");
+    }
+    let cap = configuration.max_entries.min(MAX_ROLLBACK_ENVIRONMENTS);
+    if cap == 0 {
+        return Ok(Vec::new());
+    }
+    generate_rollback_entries(&context, pool, configuration.dataset.as_deref(), cap)
 }

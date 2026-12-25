@@ -125,3 +125,80 @@ fn kani_mmap_disjoint_symmetry_and_overlap_rejection() {
         assert!(ab.is_err());
     }
 }
+
+#[kani::proof]
+fn kani_segment_page_range_overflow_free_and_aligned() {
+    let phys_addr: u64 = kani::any();
+    let mem_size: u64 = kani::any();
+    let seg = LoadSegment {
+        file_offset: 0,
+        file_size: 0,
+        phys_addr,
+        mem_size,
+    };
+    if let Ok((ps, pe)) = seg.page_range() {
+        assert!(phys_addr != 0 && mem_size != 0);
+        assert_eq!(ps & (SEGMENT_PAGE_SIZE - 1), 0);
+        assert_eq!(pe & (SEGMENT_PAGE_SIZE - 1), 0);
+        assert!(ps <= phys_addr);
+        assert!(pe >= phys_addr.checked_add(mem_size).unwrap());
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn kani_segment_plan_rejects_overlap_and_bad_entry() {
+    let a_phys: u64 = kani::any();
+    let a_mem: u64 = kani::any();
+    let b_phys: u64 = kani::any();
+    let b_mem: u64 = kani::any();
+    let entry: u64 = kani::any();
+    let mut segs = [LoadSegment::EMPTY; MAX_LOAD_SEGMENTS];
+    segs[0] = LoadSegment {
+        file_offset: 0,
+        file_size: 0,
+        phys_addr: a_phys,
+        mem_size: a_mem,
+    };
+    segs[1] = LoadSegment {
+        file_offset: 0,
+        file_size: 0,
+        phys_addr: b_phys,
+        mem_size: b_mem,
+    };
+    let plan = SegmentPlan {
+        entry_phys: entry,
+        segments: segs,
+        count: 2,
+    };
+    if plan.validate(64).is_ok() {
+        assert!(!page_ranges_overlap(a_phys, a_mem, b_phys, b_mem).unwrap());
+        assert!(segs[0].contains_addr(entry) || segs[1].contains_addr(entry));
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+fn kani_copy_segment_checked_zeroes_bss_tail() {
+    let img = [0x5Au8; 8];
+    let file_off: usize = kani::any();
+    let file_sz: usize = kani::any();
+    let mem_sz: u64 = kani::any();
+    let seg = LoadSegment {
+        file_offset: file_off,
+        file_size: file_sz,
+        phys_addr: 0x10_0000,
+        mem_size: mem_sz,
+    };
+    let mut dst = [0xFFu8; 8];
+    if copy_segment_checked(&img, &seg, &mut dst).is_ok() {
+        let mem_len = mem_sz as usize;
+        assert!(file_off + file_sz <= img.len());
+        assert!(mem_len >= file_sz && mem_len <= dst.len());
+        let mut i = file_sz;
+        while i < mem_len {
+            assert_eq!(dst[i], 0);
+            i += 1;
+        }
+    }
+}
