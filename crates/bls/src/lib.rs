@@ -36,7 +36,10 @@ pub use drtm::{
     SkinitStateMachine, SlbMetadata, evaluate_security_plan, scrub_pci_bme_command,
     should_allow_boot_after_dma_scrub, validate_dma_table_header,
 };
-pub use loader_conf::{ConsoleMode, LoaderConf, LoaderTimeout, RebootOnError};
+pub use loader_conf::{
+    BlsPathError, ConsoleMode, LoaderConf, LoaderTimeout, MAX_BLS_PATH_BYTES, RebootOnError,
+    is_safe_bls_asset_path, validate_bls_asset_path, validate_bls_boot_paths,
+};
 pub use ofw_dt::{
     ChosenInfo, DEFAULT_MAX_HART_ID, FDT_RESERVE_ENTRY_LEN, MAX_CHOSEN_BOOTARGS_LEN,
     MAX_CHOSEN_RNG_SEED_LEN, MAX_MEM_RESERVE_ENTRIES, MIN_CHOSEN_RNG_SEED_LEN, OFW_FDT_HEADER_LEN,

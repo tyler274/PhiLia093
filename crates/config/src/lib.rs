@@ -37,6 +37,110 @@ pub const LATEST_VERSION: u32 = 1;
 /// The default timeout for the boot menu in seconds.
 pub const DEFAULT_MENU_TIMEOUT_SECONDS: u64 = 10;
 
+/// Maximum accepted raw ESP TOML config file size (256 KiB, `CWE-400`).
+pub const MAX_ESP_CONFIG_BYTES: usize = 256 * 1024;
+
+/// Maximum accepted entry/action/driver/generator/value table count (`CWE-400`).
+pub const MAX_CONFIG_ENTRIES: usize = 256;
+
+/// Maximum accepted TOML table/array nesting depth (`CWE-400`).
+pub const MAX_CONFIG_TOML_DEPTH: usize = 16;
+
+/// Maximum accepted length of a single config string value (4 KiB).
+pub const MAX_CONFIG_STRING_BYTES: usize = 4096;
+
+/// Validation error returned when an ESP configuration exceeds safety bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigBoundsError {
+    /// Raw config file exceeds [`MAX_ESP_CONFIG_BYTES`].
+    TooLarge,
+    /// Raw bytes are not valid UTF-8 or contain a NUL byte.
+    InvalidEncoding,
+    /// TOML nesting depth exceeds [`MAX_CONFIG_TOML_DEPTH`].
+    NestingTooDeep,
+    /// Table entry count exceeds [`MAX_CONFIG_ENTRIES`].
+    TooManyEntries,
+    /// String value exceeds [`MAX_CONFIG_STRING_BYTES`] or contains control bytes.
+    InvalidString,
+}
+
+/// Pure scalar bounds check for raw ESP TOML configs (size, NUL, nesting depth).
+pub const fn validate_config_scalar_bounds(
+    len: usize,
+    has_nul: bool,
+    depth: usize,
+) -> Result<(), ConfigBoundsError> {
+    if len > MAX_ESP_CONFIG_BYTES {
+        return Err(ConfigBoundsError::TooLarge);
+    }
+    if has_nul {
+        return Err(ConfigBoundsError::InvalidEncoding);
+    }
+    if depth > MAX_CONFIG_TOML_DEPTH {
+        return Err(ConfigBoundsError::NestingTooDeep);
+    }
+    Ok(())
+}
+
+/// Checks raw ESP TOML config bytes against size, UTF-8, NUL, and nesting caps.
+pub fn validate_esp_config_bytes(raw: &[u8]) -> Result<(), ConfigBoundsError> {
+    validate_config_scalar_bounds(raw.len(), false, 0)?;
+    let text = core::str::from_utf8(raw).map_err(|_| ConfigBoundsError::InvalidEncoding)?;
+    if text.as_bytes().contains(&0) {
+        return Err(ConfigBoundsError::InvalidEncoding);
+    }
+    let mut depth: usize = 0;
+    let mut in_comment = false;
+    let mut quote: u8 = 0;
+    let mut escaped = false;
+    for &b in text.as_bytes() {
+        if b == b'\n' {
+            in_comment = false;
+            escaped = false;
+            if quote == b'\'' || quote == b'"' {
+                quote = 0;
+            }
+            continue;
+        }
+        if in_comment {
+            continue;
+        }
+        if quote != 0 {
+            if escaped {
+                escaped = false;
+            } else if quote == b'"' && b == b'\\' {
+                escaped = true;
+            } else if b == quote {
+                quote = 0;
+            }
+            continue;
+        }
+        match b {
+            b'#' => in_comment = true,
+            b'"' | b'\'' => quote = b,
+            b'[' | b'{' => {
+                depth = depth.saturating_add(1);
+                if depth > MAX_CONFIG_TOML_DEPTH {
+                    return Err(ConfigBoundsError::NestingTooDeep);
+                }
+            }
+            b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn check_str_bounds(s: &str) -> Result<(), ConfigBoundsError> {
+    if s.len() > MAX_CONFIG_STRING_BYTES || s.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        Err(ConfigBoundsError::InvalidString)
+    } else {
+        Ok(())
+    }
+}
+
 /// The PhiLia093 configuration format.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RootConfiguration {
@@ -230,6 +334,27 @@ impl RootConfiguration {
         };
         self.security.to_handoff_contract(boot_pool)
     }
+
+    /// Validates parsed configuration map sizes and string safety bounds.
+    pub fn validate_bounds(&self) -> Result<(), ConfigBoundsError> {
+        if self.values.len() > MAX_CONFIG_ENTRIES
+            || self.drivers.len() > MAX_CONFIG_ENTRIES
+            || self.extractors.len() > MAX_CONFIG_ENTRIES
+            || self.actions.len() > MAX_CONFIG_ENTRIES
+            || self.entries.len() > MAX_CONFIG_ENTRIES
+            || self.generators.len() > MAX_CONFIG_ENTRIES
+        {
+            return Err(ConfigBoundsError::TooManyEntries);
+        }
+        if let Some(ref def) = self.options.default_entry {
+            check_str_bounds(def)?;
+        }
+        for (k, v) in &self.values {
+            check_str_bounds(k)?;
+            check_str_bounds(v)?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -329,5 +454,52 @@ mod tests {
         let zfs_contract = zfs_cfg.to_handoff_contract();
         assert_eq!(zfs_contract.boot_pool, philia093::BootPoolKind::ZfsBootPool);
         assert_eq!(zfs_contract.validate(), Ok(()));
+    }
+
+    #[test]
+    fn hostile_esp_toml_bounds_fail_closed() {
+        assert_eq!(validate_esp_config_bytes(b"version = 1\n"), Ok(()));
+        assert_eq!(
+            validate_esp_config_bytes(b"version = 1\0"),
+            Err(ConfigBoundsError::InvalidEncoding)
+        );
+        let deep = "[".repeat(MAX_CONFIG_TOML_DEPTH + 1);
+        assert_eq!(
+            validate_esp_config_bytes(deep.as_bytes()),
+            Err(ConfigBoundsError::NestingTooDeep)
+        );
+        let big = alloc::vec![b'a'; MAX_ESP_CONFIG_BYTES + 1];
+        assert_eq!(
+            validate_esp_config_bytes(&big),
+            Err(ConfigBoundsError::TooLarge)
+        );
+        assert_eq!(RootConfiguration::default().validate_bounds(), Ok(()));
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn kani_esp_config_rejects_nul_bytes() {
+        let len: usize = kani::any();
+        let has_nul: bool = kani::any();
+        let depth: usize = kani::any();
+        match validate_config_scalar_bounds(len, has_nul, depth) {
+            Ok(()) => {
+                assert!(len <= MAX_ESP_CONFIG_BYTES);
+                assert!(!has_nul);
+                assert!(depth <= MAX_CONFIG_TOML_DEPTH);
+            }
+            Err(ConfigBoundsError::TooLarge) => assert!(len > MAX_ESP_CONFIG_BYTES),
+            Err(ConfigBoundsError::InvalidEncoding) => {
+                assert!(len <= MAX_ESP_CONFIG_BYTES && has_nul);
+            }
+            Err(ConfigBoundsError::NestingTooDeep) => {
+                assert!(len <= MAX_ESP_CONFIG_BYTES && !has_nul && depth > MAX_CONFIG_TOML_DEPTH);
+            }
+            Err(_) => unreachable!(),
+        }
     }
 }

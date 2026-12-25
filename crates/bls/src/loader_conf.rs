@@ -199,3 +199,92 @@ impl LoaderConf {
         conf
     }
 }
+
+/// Maximum accepted byte length for a BLS asset path (`linux`, `initrd`, `devicetree`).
+pub const MAX_BLS_PATH_BYTES: usize = 1024;
+
+/// Validation error returned when a BLS asset path is unsafe (`CWE-22`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlsPathError {
+    /// Path is empty or exceeds [`MAX_BLS_PATH_BYTES`].
+    InvalidLength,
+    /// Path contains NUL or ASCII control characters or leading/trailing whitespace.
+    ControlByte,
+    /// Path contains a `..` traversal component or URL scheme separator (`://`).
+    Traversal,
+}
+
+/// Checks that a BLS asset path (`linux`, `initrd`, `devicetree`) has no traversal,
+/// NUL/control bytes, URL schemes, or excessive length.
+pub fn validate_bls_asset_path(path: &str) -> Result<(), BlsPathError> {
+    if path.is_empty() || path.len() > MAX_BLS_PATH_BYTES {
+        return Err(BlsPathError::InvalidLength);
+    }
+    if path.trim() != path || path.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return Err(BlsPathError::ControlByte);
+    }
+    if path.contains("://") {
+        return Err(BlsPathError::Traversal);
+    }
+    for comp in path.split(['/', '\\']) {
+        if comp == ".." {
+            return Err(BlsPathError::Traversal);
+        }
+    }
+    Ok(())
+}
+
+/// Returns `true` iff `path` satisfies [`validate_bls_asset_path`].
+#[must_use]
+pub fn is_safe_bls_asset_path(path: &str) -> bool {
+    validate_bls_asset_path(path).is_ok()
+}
+
+/// Validates all boot-critical asset paths of a BLS entry fail-closed.
+pub fn validate_bls_boot_paths(
+    linux: &str,
+    initrds: &[&str],
+    devicetree: Option<&str>,
+) -> Result<(), BlsPathError> {
+    validate_bls_asset_path(linux)?;
+    for initrd in initrds {
+        validate_bls_asset_path(initrd)?;
+    }
+    if let Some(dt) = devicetree {
+        validate_bls_asset_path(dt)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bls_path_validation_blocks_traversal_and_ctrl() {
+        assert_eq!(
+            validate_bls_boot_paths("/vmlinuz", &["/initrd.img"], Some("/dtb/board.dtb")),
+            Ok(())
+        );
+        assert_eq!(
+            validate_bls_asset_path("/boot/../secret"),
+            Err(BlsPathError::Traversal)
+        );
+        assert_eq!(
+            validate_bls_asset_path("\\EFI\\..\\evil.efi"),
+            Err(BlsPathError::Traversal)
+        );
+        assert_eq!(
+            validate_bls_asset_path("/vmlinuz\0"),
+            Err(BlsPathError::ControlByte)
+        );
+        assert_eq!(
+            validate_bls_asset_path("https://evil.example/vmlinuz"),
+            Err(BlsPathError::Traversal)
+        );
+        assert_eq!(
+            validate_bls_asset_path(""),
+            Err(BlsPathError::InvalidLength)
+        );
+    }
+}

@@ -5,9 +5,28 @@ use core::ptr::{self, NonNull};
 use uefi::boot::{AllocateType, MemoryType, PAGE_SIZE};
 use uefi_raw::Guid;
 
-/// Copies `dst.len()` bytes from a non-zero firmware/configuration table address into `dst`.
+/// All-ones 64-bit poison physical address sentinel (`DAB-1213`).
+pub const PHYS_POISON_ADDR_64: usize = usize::MAX;
+
+/// Pure-safe validator for firmware/descriptor table copy ranges (`DAB-1213`).
+///
+/// Rejects null addresses, all-ones poison addresses, `0xFFFF_FFFF` (on 64-bit),
+/// and `addr + len` wraparound.
+#[must_use]
+pub const fn validate_phys_copy_range(addr: usize, len: usize) -> bool {
+    if addr == 0 || addr == PHYS_POISON_ADDR_64 {
+        return false;
+    }
+    if core::mem::size_of::<usize>() >= 8 && addr == 0xFFFF_FFFF {
+        return false;
+    }
+    addr.checked_add(len).is_some()
+}
+
+/// Copies `dst.len()` bytes from a validated non-zero firmware/configuration
+/// table address into `dst`.
 pub fn copy_phys_bytes(addr: usize, dst: &mut [u8]) {
-    assert!(addr != 0);
+    assert!(validate_phys_copy_range(addr, dst.len()));
     // SAFETY: Caller supplies a validated firmware/table address readable for `dst.len()` bytes.
     unsafe { ptr::copy_nonoverlapping(addr as *const u8, dst.as_mut_ptr(), dst.len()) };
 }

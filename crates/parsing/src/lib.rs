@@ -9,6 +9,76 @@ use alloc::vec::Vec;
 use core::cmp::Reverse;
 use sha2::{Digest, Sha256};
 
+/// Maximum number of combinations emitted by [`try_build_matrix`] or [`try_build_variants`].
+pub const MAX_MATRIX_COMBINATIONS: usize = 4096;
+
+/// Maximum output byte length produced by [`try_stamp_values`].
+pub const MAX_STAMP_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// Bounded variant of [`stamp_values`] that returns `None` if expansion would
+/// exceed [`MAX_STAMP_OUTPUT_BYTES`] (`CWE-400`).
+pub fn try_stamp_values(values: &BTreeMap<String, String>, text: &str) -> Option<(bool, String)> {
+    if text.len() > MAX_STAMP_OUTPUT_BYTES {
+        return None;
+    }
+    let mut result = text.to_string();
+    let mut did_change = false;
+    let mut keys = values.keys().collect::<Vec<_>>();
+    keys.sort_by_key(|key| Reverse(key.len()));
+    for key in keys {
+        if key.is_empty() {
+            continue;
+        }
+        let value = values.get(key)?;
+        let needle = format!("${key}");
+        let count = result.matches(&needle).count();
+        if count > 0 {
+            let growth = count.checked_mul(value.len())?;
+            let base = result.len().checked_sub(count.checked_mul(needle.len())?)?;
+            if base.checked_add(growth)? > MAX_STAMP_OUTPUT_BYTES {
+                return None;
+            }
+            result = result.replace(&needle, value);
+            did_change = true;
+        }
+    }
+    Some((did_change, result))
+}
+
+/// Bounded variant of [`build_matrix`] returning `None` if the Cartesian product
+/// would exceed [`MAX_MATRIX_COMBINATIONS`] (`CWE-400`).
+pub fn try_build_matrix(
+    input: &BTreeMap<String, Vec<String>>,
+) -> Option<Vec<BTreeMap<String, String>>> {
+    let mut total: usize = 1;
+    for values in input.values() {
+        if values.is_empty() {
+            return Some(Vec::new());
+        }
+        total = total.checked_mul(values.len())?;
+        if total > MAX_MATRIX_COMBINATIONS {
+            return None;
+        }
+    }
+    Some(build_matrix(input))
+}
+
+/// Bounded variant of [`build_variants`] returning `None` if the Cartesian product
+/// would exceed [`MAX_MATRIX_COMBINATIONS`] (`CWE-400`).
+pub fn try_build_variants(axes: &[VariantAxis]) -> Option<Vec<VariantCombination>> {
+    let mut total: usize = 1;
+    for (_, choices) in axes {
+        if choices.is_empty() {
+            return Some(Vec::new());
+        }
+        total = total.checked_mul(choices.len())?;
+        if total > MAX_MATRIX_COMBINATIONS {
+            return None;
+        }
+    }
+    Some(build_variants(axes))
+}
+
 /// Stamps the `text` value with the specified `values` map. The returned value indicates
 /// whether the `text` has been changed and the value that was stamped and changed.
 ///
@@ -796,6 +866,23 @@ mod tests {
     fn variants_with_empty_axis_produce_nothing() {
         let result = build_variants(&[axis("a", &[("x", &[])]), axis("b", &[])]);
         assert!(result.is_empty());
+    }
+
+    #[test]
+    fn try_stamp_and_try_matrix_cap_expansion() {
+        let mut m = BTreeMap::new();
+        m.insert("a".to_string(), alloc::vec!["x".to_string(); 100]);
+        m.insert("b".to_string(), alloc::vec!["y".to_string(); 100]);
+        assert!(try_build_matrix(&m).is_none());
+
+        let mut bomb = BTreeMap::new();
+        bomb.insert("x".to_string(), "A".repeat(1024));
+        let input = "$x".repeat(80);
+        assert!(try_stamp_values(&bomb, &input).is_none());
+        assert_eq!(
+            try_stamp_values(&map(&[("k", "v")]), "hi $k"),
+            Some((true, "hi v".to_string()))
+        );
     }
 
     #[test]

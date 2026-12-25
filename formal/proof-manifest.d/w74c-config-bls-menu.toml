@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/w74c_config_bls_menu_invariants.rs"
+targets = [
+    "crates/config/src/lib.rs",
+    "crates/parsing/src/lib.rs",
+    "crates/bls/src/loader_conf.rs",
+    "crates/menu-core/src/layout.rs",
+    "crates/eficore-abi/src/philia.rs",
+]
+symbols = [
+    "validate_esp_config_bytes",
+    "try_build_matrix",
+    "try_stamp_values",
+    "validate_bls_asset_path",
+    "checked_scroll_window",
+    "validate_phys_copy_range",
+]
+constants = { MAX_ESP_CONFIG_BYTES = 262144, MAX_CONFIG_ENTRIES = 256, MAX_CONFIG_TOML_DEPTH = 16, MAX_CONFIG_STRING_BYTES = 4096, MAX_MATRIX_COMBINATIONS = 4096, MAX_STAMP_OUTPUT_BYTES = 65536, MAX_BLS_PATH_BYTES = 1024, MAX_FRAMEBUFFER_DIM = 16384, MAX_MENU_ENTRIES = 65536 }
+binding = "model-bound"

@@ -1,15 +1,15 @@
 {
   "schema": "philia093-proof-ratchet/v2",
-  "verus_proof_fns": 107,
-  "kani_harnesses": 99,
+  "verus_proof_fns": 119,
+  "kani_harnesses": 101,
   "loom_tests": 11,
   "lean_theorems": 37,
-  "host_tests": 404,
+  "host_tests": 408,
   "max_verus_escapes": 0,
   "max_kani_assumes": 0,
   "max_lean_escapes": 0,
   "max_loom_ungated_files": 0,
-  "min_pure_safe_pct": 90.6,
-  "max_tcb_pct": 9.4,
+  "min_pure_safe_pct": 90.7,
+  "max_tcb_pct": 9.3,
   "max_uefi_unsafe_tokens": 112
 }

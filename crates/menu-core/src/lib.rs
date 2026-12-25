@@ -35,7 +35,8 @@ pub use eac_runtime::{
     evaluate_eac_runtime, verify_karl_handoff_slot,
 };
 pub use layout::{
-    HEADER_GAP_CELLS, LayoutMetrics, LayoutRequest, MenuScaleMode, compute_scale, scroll_window,
+    HEADER_GAP_CELLS, LayoutMetrics, LayoutRequest, MAX_FRAMEBUFFER_DIM, MAX_MENU_ENTRIES,
+    MenuScaleMode, checked_scroll_window, compute_scale, is_valid_fb_request, scroll_window,
 };
 pub use rollback::{
     AtomicRollbackSelection, MAX_ROLLBACK_MENU_ENTRIES, RollbackMenuAction, RollbackMenuEntry,
