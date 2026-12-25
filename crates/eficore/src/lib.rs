@@ -29,6 +29,9 @@ pub use eficore_abi::handle;
 /// Pure-safe bounded HTTP download orchestrator wrapping `eficore-abi::http`.
 pub mod http;
 
+/// Narrow handover validation and fail-closed boundary for stubless direct Linux boot (implemented in `eficore-abi`).
+pub use eficore_abi::linux_direct;
+
 /// Load and start EFI images.
 pub mod loader;
 

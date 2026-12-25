@@ -1,0 +1,194 @@
+//! Runtime UEFI stubless `linux-direct` boot action (`DAB-1098`).
+//!
+//! Enforces fail-closed Secure Boot policy, validates optional pinned SHA-256
+//! digests, parses `x86_64` `bzImage` or `aarch64` `Image` headers via
+//! `crate::linux_direct`, validates non-overlapping physical handoff plans,
+//! measures kernel/initrd/cmdline/DTB into TPM PCRs 11/9/12, and fails closed
+//! before `before_handoff` / `ExitBootServices` until physical segment
+//! relocation is implemented.
+
+use crate::context::SproutContext;
+use crate::linux_direct::PhysicalSpan;
+#[cfg(target_arch = "aarch64")]
+use crate::linux_direct::{build_arm64_boot_plan, parse_arm64_image};
+#[cfg(not(target_arch = "aarch64"))]
+use crate::linux_direct::{build_x86_boot_plan, parse_x86_bzimage};
+use alloc::format;
+use alloc::rc::Rc;
+use alloc::vec::Vec;
+use anyhow::{Context, Result, bail};
+use eficore::platform::tpm::PlatformTpm;
+use eficore::secure::SecureBoot;
+use philia093_config::actions::linux_direct::{
+    LinuxDirectConfiguration, LinuxDirectHandoverLatch, is_valid_linux_direct_path,
+    is_valid_linux_direct_sha256_hex, linux_direct_secure_boot_allowed,
+};
+use philia093_parsing::{combine_options, empty_is_none};
+
+/// Default preferred physical base for `aarch64` `Image` planning validation (`1 GiB`).
+#[cfg(target_arch = "aarch64")]
+const DEFAULT_ARM64_LOAD_BASE: u64 = 0x4000_0000;
+
+/// Single-exit process-wide latch preventing concurrent or repeated direct Linux handovers.
+static HANDOVER_LATCH: LinuxDirectHandoverLatch = LinuxDirectHandoverLatch::new();
+
+fn read_payload(context: &Rc<SproutContext>, what: &str, path: &str) -> Result<Vec<u8>> {
+    if !is_valid_linux_direct_path(path) {
+        bail!("invalid Linux direct {} path '{}'", what, path);
+    }
+    if let Some(uri) = eficore::zfs::ZfsUri::parse(path) {
+        let uri = uri.with_context(|| format!("invalid ZFS {} path", what))?;
+        return eficore::zfs::read_file(&uri)
+            .with_context(|| format!("unable to read {} from ZFS", what));
+    }
+    eficore::path::read_file_contents(Some(context.root().loaded_image_path()?), path)
+        .with_context(|| format!("unable to read {} file '{}'", what, path))
+}
+
+/// Executes the `linux-direct` action inside `context`.
+pub fn linux_direct(
+    context: Rc<SproutContext>,
+    configuration: &LinuxDirectConfiguration,
+) -> Result<()> {
+    let sb_enforcing = SecureBoot::enforcing().unwrap_or(true);
+    let sb_enabled = SecureBoot::enabled().unwrap_or(true);
+
+    let stamped_sha256 = empty_is_none(configuration.sha256.as_ref().map(|s| context.stamp(s)));
+    if let Some(ref hex) = stamped_sha256
+        && !is_valid_linux_direct_sha256_hex(hex)
+    {
+        bail!("invalid Linux direct sha256 digest format");
+    }
+
+    // Raw stubless kernel images are not UEFI Authenticode-signed PE executables, so
+    // `signature_verified` stays false until an external detached-signature verifier is wired.
+    let signature_verified = false;
+    if !linux_direct_secure_boot_allowed(
+        sb_enforcing,
+        sb_enabled,
+        signature_verified,
+        stamped_sha256.is_some(),
+    ) {
+        bail!(
+            "refusing unverified Linux direct kernel under active Secure Boot \
+             (enforcing={}, enabled={})",
+            sb_enforcing,
+            sb_enabled
+        );
+    }
+    if configuration.require_verified_signature
+        && stamped_sha256.is_none()
+        && (sb_enforcing || sb_enabled)
+    {
+        bail!("Linux direct requires verified signature or pinned sha256 digest");
+    }
+
+    let kernel_path = context.stamp(&configuration.kernel);
+    let kernel_bytes = read_payload(&context, "kernel", &kernel_path)?;
+    if let Some(ref hex) = stamped_sha256 {
+        let expected = eficore::uki_url::parse_sha256_hex(hex)
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct sha256 hex: {:?}", err))?;
+        eficore::uki_url::verify_uki_sha256(&kernel_bytes, &expected)
+            .map_err(|err| anyhow::anyhow!("Linux direct kernel sha256 mismatch: {:?}", err))?;
+    }
+
+    let cmdline = combine_options(context.stamp_iter(configuration.cmdline.iter()));
+    let cmdline_len = u64::try_from(cmdline.len().saturating_add(1))
+        .map_err(|_| anyhow::anyhow!("Linux direct cmdline length overflow"))?;
+
+    let initrd_bytes = if let Some(ref raw_initrd) = configuration.initrd {
+        let initrd_path = context.stamp(raw_initrd);
+        Some(read_payload(&context, "initrd", &initrd_path)?)
+    } else {
+        None
+    };
+
+    let dtb_bytes = if let Some(ref raw_dtb) = configuration.dtb {
+        let dtb_path = context.stamp(raw_dtb);
+        Some(read_payload(&context, "dtb", &dtb_path)?)
+    } else {
+        None
+    };
+
+    let initrd_span = match initrd_bytes.as_ref() {
+        Some(buf) if !buf.is_empty() => Some(
+            PhysicalSpan::from_start_len(
+                buf.as_ptr() as usize as u64,
+                u64::try_from(buf.len())
+                    .map_err(|_| anyhow::anyhow!("Linux direct initrd length overflow"))?,
+            )
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct initrd span: {:?}", err))?,
+        ),
+        _ => None,
+    };
+    let cmdline_span = PhysicalSpan::from_start_len(cmdline.as_ptr() as usize as u64, cmdline_len)
+        .map_err(|err| anyhow::anyhow!("invalid Linux direct cmdline span: {:?}", err))?;
+
+    #[cfg(not(target_arch = "aarch64"))]
+    let plan = {
+        let header = parse_x86_bzimage(&kernel_bytes)
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct kernel header: {:?}", err))?;
+        let load_addr = configuration.load_address.unwrap_or(header.pref_address);
+        build_x86_boot_plan(&header, load_addr, initrd_span, Some(cmdline_span))
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct x86_64 boot plan: {:?}", err))?
+    };
+
+    #[cfg(target_arch = "aarch64")]
+    let plan = {
+        let header = parse_arm64_image(&kernel_bytes)
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct kernel header: {:?}", err))?;
+        let load_base = configuration
+            .load_address
+            .unwrap_or(DEFAULT_ARM64_LOAD_BASE);
+        build_arm64_boot_plan(&header, load_base, initrd_span, Some(cmdline_span))
+            .map_err(|err| anyhow::anyhow!("invalid Linux direct aarch64 boot plan: {:?}", err))?
+    };
+
+    PlatformTpm::log_event(
+        PlatformTpm::PCR_KERNEL_PARAMETERS,
+        cmdline.as_bytes(),
+        "philia093: linux-direct cmdline",
+    )
+    .context("unable to measure Linux direct cmdline into PCR 12")?;
+    PlatformTpm::log_event(
+        PlatformTpm::PCR_KERNEL,
+        &kernel_bytes,
+        "philia093: linux-direct kernel",
+    )
+    .context("unable to measure Linux direct kernel into PCR 11")?;
+    if let Some(ref initrd) = initrd_bytes {
+        PlatformTpm::log_event(
+            PlatformTpm::PCR_INITRD,
+            initrd,
+            "philia093: linux-direct initrd",
+        )
+        .context("unable to measure Linux direct initrd into PCR 9")?;
+    }
+    if let Some(ref dtb) = dtb_bytes {
+        PlatformTpm::log_event(
+            PlatformTpm::PCR_KERNEL_PARAMETERS,
+            dtb,
+            "philia093: linux-direct dtb",
+        )
+        .context("unable to measure Linux direct DTB into PCR 12")?;
+    }
+
+    let Some(generation) = HANDOVER_LATCH.try_stage() else {
+        bail!("Linux direct handover already in progress or exited");
+    };
+
+    // Fail closed before `before_handoff`, committing `HANDOVER_LATCH` to `EXITED`, or calling
+    // `ExitBootServices`: physical segment relocation (`bzImage` protected-mode payload /
+    // `aarch64` `Image` copy plus `boot_params` e820 or FDT fixup) is not yet implemented.
+    // Jumping directly to `plan.kernel.start` would enter uninitialized memory.
+    let _ = plan;
+    let _ = HANDOVER_LATCH.try_abort(generation);
+    let _ = HANDOVER_LATCH.try_reset_after_abort(generation);
+    drop(dtb_bytes);
+    drop(initrd_bytes);
+    drop(kernel_bytes);
+    bail!(
+        "Linux direct kernel segment relocation is not yet implemented; \
+         refusing handover before ExitBootServices"
+    )
+}
