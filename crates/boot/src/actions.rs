@@ -6,6 +6,8 @@ use anyhow::{Context, Result, bail};
 pub mod chainload;
 /// Edera hypervisor action.
 pub mod edera;
+/// Stubless direct Linux kernel handover action.
+pub mod linux_direct;
 /// Multiboot2 kernel handover action.
 pub mod multiboot2;
 /// EFI console print action.
@@ -35,6 +37,9 @@ pub fn execute(context: Rc<SproutContext>, name: impl AsRef<str>) -> Result<()> 
         return Ok(());
     } else if let Some(edera) = &action.edera {
         edera::edera(context.clone(), edera)?;
+        return Ok(());
+    } else if let Some(linux_direct) = &action.linux_direct {
+        linux_direct::linux_direct(context.clone(), linux_direct)?;
         return Ok(());
     } else if let Some(multiboot2) = &action.multiboot2 {
         multiboot2::multiboot2(context.clone(), multiboot2)?;

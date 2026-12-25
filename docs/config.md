@@ -341,6 +341,38 @@ Notes:
 - Enabled (non-enforcing) Secure Boot requires either a verified signature or a pinned `sha256` digest.
 - Unverified Multiboot2 images are permitted only when Secure Boot is disabled.
 
+### `linux-direct`
+
+Validates a stubless Linux kernel image (`x86_64` `bzImage` or `aarch64` `Image`), optional initrd,
+optional Flattened DeviceTree blob (`.dtb`), and non-overlapping physical handoff plan, measures
+cmdline, kernel, initrd, and DTB into TPM PCRs 12, 11, 9, and 12, and enforces fail-closed Secure Boot
+gating prior to handover.
+
+```toml
+[actions.linux-kernel]
+linux-direct.kernel = "\\boot\\vmlinuz"
+linux-direct.initrd = "\\boot\\initrd.img"
+linux-direct.cmdline = ["console=ttyS0"]
+linux-direct.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+```
+
+| Key                          | Type            | Default | Meaning                                                                 |
+|------------------------------|-----------------|---------|-------------------------------------------------------------------------|
+| `kernel`                     | string          |         | Path to the Linux kernel (`bzImage` or `Image`). Required.              |
+| `initrd`                     | string          |         | Optional path to an initrd/initramfs image.                             |
+| `dtb`                        | string          |         | Optional path to a `.dtb` blob for `aarch64` handover.                  |
+| `cmdline`                    | list of strings | `[]`    | Joined with spaces as the kernel command line.                          |
+| `sha256`                     | string          |         | Optional 64-hex SHA-256 digest pinning the kernel image.                |
+| `load-address`               | integer         |         | Optional physical load base override (architecture-aligned).            |
+| `require-verified-signature` | boolean         | `true`  | Require cryptographic verification or pinned `sha256` under Secure Boot. |
+
+Notes:
+
+- Enforcing Secure Boot fails closed unless both a verified signature and a pinned `sha256` digest are present.
+- Enabled (non-enforcing) Secure Boot requires either a verified signature or a pinned `sha256` digest.
+- Unverified stubless kernel images are permitted only when Secure Boot is disabled.
+- Handover currently fails closed prior to `ExitBootServices` until physical segment relocation is implemented.
+
 ## `entries`
 
 An entry is something the user can pick from the menu. The table name identifies it.

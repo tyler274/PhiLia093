@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/linux_direct_action_invariants.rs"
+targets = [
+  "crates/config/src/actions/linux_direct.rs",
+  "crates/eficore-abi/src/linux_direct.rs",
+  "crates/boot/src/actions/linux_direct.rs",
+]
+symbols = [
+  "LinuxDirectConfiguration",
+  "LinuxDirectHandoverLatch",
+  "linux_direct_secure_boot_allowed",
+  "validate_x86_handover",
+  "validate_arm64_handover",
+  "exit_boot_services_and_jump_x86",
+  "exit_boot_services_and_jump_arm64",
+  "linux_direct",
+]
+binding = "model-bound"

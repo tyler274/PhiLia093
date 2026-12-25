@@ -23,6 +23,9 @@ pub mod handle;
 /// Bounded UEFI `EFI_HTTP_PROTOCOL` transport shim for `uki-url` chainloading.
 pub mod http;
 
+/// Narrow handover validation and fail-closed boundary for stubless direct Linux boot.
+pub mod linux_direct;
+
 /// Raw UEFI `LoadImage`/`UnloadImage` and `StartImage` load-options primitives.
 pub mod loader;
 
