@@ -136,6 +136,7 @@ pub fn add_generator(
             .collect(),
         // An unset devicetree stamps to the root of the filesystem, which the action skips.
         devicetree: Some(format!("{}\\$devicetree", entry_root)),
+        ..Default::default()
     };
 
     // Insert the chainload action into the configuration.

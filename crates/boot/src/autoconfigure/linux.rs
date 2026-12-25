@@ -238,6 +238,7 @@ pub fn scan(
         linux_initrd: Some("$initrd".to_string()),
         linux_initrd_chain: vec![],
         devicetree: None,
+        ..Default::default()
     };
 
     // Insert the chainload action into the configuration.

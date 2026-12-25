@@ -26,6 +26,9 @@ pub mod guard;
 /// EFI handle helpers (implemented in `eficore-abi`).
 pub use eficore_abi::handle;
 
+/// Pure-safe bounded HTTP download orchestrator wrapping `eficore-abi::http`.
+pub mod http;
+
 /// Load and start EFI images.
 pub mod loader;
 

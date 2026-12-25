@@ -20,6 +20,9 @@ pub mod events;
 /// EFI handle helpers.
 pub mod handle;
 
+/// Bounded UEFI `EFI_HTTP_PROTOCOL` transport shim for `uki-url` chainloading.
+pub mod http;
+
 /// Raw UEFI `LoadImage`/`UnloadImage` and `StartImage` load-options primitives.
 pub mod loader;
 

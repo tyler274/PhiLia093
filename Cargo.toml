@@ -28,11 +28,12 @@ repository = "https://github.com/tyler274/PhiLia093"
 edition = "2024"
 
 [workspace.lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
 
 [workspace.dependencies]
 bitflags = "2.13.2"
 log = "0.4.34"
+loom = "0.7.3"
 png = "0.18.1"
 spin = "0.12.3"
 uefi-raw = "0.18.0"

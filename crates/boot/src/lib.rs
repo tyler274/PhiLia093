@@ -220,6 +220,7 @@ fn register_memtest_entry(
                 linux_initrd: None,
                 linux_initrd_chain: Vec::new(),
                 devicetree: None,
+                ..Default::default()
             }),
             ..Default::default()
         },
@@ -271,6 +272,7 @@ fn register_zfs_bls_generator(
                     .map(|slot| format!("$entry-root\\$initrd-{}", slot))
                     .collect(),
                 devicetree: Some("$entry-root\\$devicetree".to_string()),
+                ..Default::default()
             }),
             ..Default::default()
         },

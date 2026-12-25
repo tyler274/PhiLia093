@@ -282,6 +282,12 @@ pub fn validate_dtbo(dtbo: &[u8]) -> Result<DtboSummary, DtboError> {
 
 /// Applies all `fragment@*` nodes targeting `target-path` from `dtbo` onto `base_dtb`,
 /// relocating overlay phandles into a disjoint range and returning a validated FDT v17 blob.
+pub fn apply_overlay(base_dtb: &[u8], dtbo: &[u8]) -> Result<Vec<u8>, DtboError> {
+    apply_dtbo_overlay(base_dtb, dtbo)
+}
+
+/// Applies all `fragment@*` nodes targeting `target-path` from `dtbo` onto `base_dtb`,
+/// relocating overlay phandles into a disjoint range and returning a validated FDT v17 blob.
 pub fn apply_dtbo_overlay(base_dtb: &[u8], dtbo: &[u8]) -> Result<Vec<u8>, DtboError> {
     let (base_hdr, mut base_root) = parse_fdt_tree(base_dtb)?;
     let (_, overlay_root) = parse_fdt_tree(dtbo)?;

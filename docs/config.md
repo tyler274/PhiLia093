@@ -261,14 +261,21 @@ chainload.linux-initrd = "\\initrd"
 | `linux-initrd`       | string          | One initrd, handed to the Linux EFI stub through the initrd media loader. |
 | `linux-initrd-chain` | list of strings | Several initrds, concatenated in order into one. Can't be used together with `linux-initrd`. |
 | `devicetree`         | string          | A flattened devicetree to install until the image returns.           |
+| `uki-url`            | string          | Optional HTTP/HTTPS URL to fetch a UKI via `EFI_HTTP_PROTOCOL`. Takes precedence over `path`. |
+| `uki-sha256`         | string          | Optional 64-hex SHA-256 digest pinning the image fetched from `uki-url`. Required when Secure Boot is enforcing. |
+| `uki-allow-http`     | boolean         | Permit cleartext `http://` for `uki-url` (default `false`). Rejected when Secure Boot is enforcing. |
+| `devicetree-overlays`| list of strings | Ordered `.dtbo` overlay paths applied onto `devicetree` before handoff. Refused when Secure Boot is enabled or enforcing. |
 
 Notes:
 
 - `linux-initrd` is better than an `initrd=` option, because it doesn't depend on the stub resolving a path.
 - Entries in `linux-initrd-chain` that are empty after substitution are skipped, which is what makes a
   chain with spare slots safe.
-- The devicetree is ignored with a warning when Secure Boot is on, as Sprout can't verify it. If it can't be
-  installed, Sprout warns and boots without it, unless [strict mode](#strict-mode) is on.
+- The devicetree and any `devicetree-overlays` are refused when Secure Boot is enabled or enforcing, as they
+  can't be verified. Outside of [strict mode](#strict-mode), a failing devicetree warns and boots without it.
+- `uki-url` verifies PE32+ headers, pinned `uki-sha256` (mandatory under enforcing Secure Boot), UEFI Secure Boot
+  signatures, and SBAT policy before starting the image. Cleartext `http://` requires both `uki-allow-http = true`
+  and non-enforcing Secure Boot.
 - When the image is a Windows boot manager or another non-Linux image, leave the initrd keys out.
 
 ### `print`
