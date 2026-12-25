@@ -6,6 +6,9 @@ pub mod chainload;
 /// Configuration for the edera action.
 pub mod edera;
 
+/// Configuration for the multiboot2 action.
+pub mod multiboot2;
+
 /// Configuration for the print action.
 pub mod print;
 
@@ -29,4 +32,7 @@ pub struct ActionDeclaration {
     /// is specific to Edera.
     #[serde(default, rename = "edera")]
     pub edera: Option<edera::EderaConfiguration>,
+    /// Boot a Multiboot2-compliant kernel image (`DAB-1097`).
+    #[serde(default)]
+    pub multiboot2: Option<multiboot2::Multiboot2Configuration>,
 }

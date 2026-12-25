@@ -35,6 +35,9 @@ pub mod loader;
 /// Logging support for EFI applications (implemented in `eficore-abi`).
 pub use eficore_abi::logger;
 
+/// Narrow x86_64 `ExitBootServices` + Multiboot2 handover trampoline (implemented in `eficore-abi`).
+pub use eficore_abi::multiboot2;
+
 /// Disk partitioning support infrastructure.
 pub mod partition;
 
