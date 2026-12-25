@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use anyhow::{Error, Result};
 use core::{cmp::Ordering, str::FromStr};
 
+pub mod core_isolation_runtime;
 pub mod driver_blocklist;
 pub mod drtm;
 mod loader_conf;

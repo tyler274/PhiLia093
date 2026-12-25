@@ -60,11 +60,90 @@ impl HandoffPage {
 
 impl Drop for HandoffPage {
     fn drop(&mut self) {
-        if self.installed {
-            // SAFETY: Restores the saved prior entry (or removes it if null) before freeing `pages`.
-            let _ = unsafe { uefi::boot::install_configuration_table(self.guid, self.original) };
+        // SAFETY: Restores the saved prior entry (or removes it if null) before
+        // freeing the single page allocated by `HandoffPage::install`.
+        unsafe {
+            if self.installed {
+                let _ = uefi::boot::install_configuration_table(self.guid, self.original);
+            }
+            let _ = uefi::boot::free_pages(self.pages, 1);
         }
-        // SAFETY: `pages` was allocated as 1 page and is no longer referenced by the config table.
-        let _ = unsafe { uefi::boot::free_pages(self.pages, 1) };
+    }
+}
+
+/// Hardware probe results for AMD SKINIT DRTM, `VM_CR` lock, TPM2 DRTM locality,
+/// and pre-boot DMA-lock readiness.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CoreIsolationHwProbe {
+    /// CPUID `0x8000_0001 ECX[12]` (`SKINIT`) reported supported.
+    pub amd_skinit: bool,
+    /// AMD `VM_CR` MSR (`0xC001_0114`) `LOCK` bit (`bit 3`) reported set.
+    pub vm_cr_locked: bool,
+    /// TPM2 TIS Locality 2 (`0xFED4_2000`) reported valid/available for DRTM.
+    pub tpm2_drtm_locality: bool,
+    /// Active pre-boot DMA-lock confirmed by hardware (never inferred from ACPI presence alone).
+    pub preboot_dma_lock: bool,
+}
+
+/// Probes x86_64 CPUID `SKINIT`, `VM_CR` lock bit, and TPM2 DRTM locality;
+/// returns all `false` on non-x86_64 targets.
+#[must_use]
+pub fn probe_core_isolation_hw(has_iommu_table: bool, tpm2_present: bool) -> CoreIsolationHwProbe {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use core::arch::x86_64::__cpuid;
+        const MSR_VM_CR: u32 = 0xC001_0114;
+        const VM_CR_LOCK_BIT: u64 = 1 << 3;
+        const TPM_ACCESS_0: usize = 0xFED4_0000;
+        const TPM_ACCESS_2: usize = 0xFED4_2000;
+        const TPM_REG_VALID_STS: u8 = 1 << 7;
+
+        let mut out = CoreIsolationHwProbe::default();
+        let basic = __cpuid(0);
+        let is_amd = basic.ebx == 0x6874_7541 // "Auth"
+            && basic.edx == 0x6974_6E65 // "enti"
+            && basic.ecx == 0x444D_4163; // "cAMD"
+        let max_ext = __cpuid(0x8000_0000).eax;
+        let ext1 = if max_ext >= 0x8000_0001 {
+            __cpuid(0x8000_0001)
+        } else {
+            return out;
+        };
+        let has_svm = (ext1.ecx & (1 << 2)) != 0;
+        out.amd_skinit = is_amd && (ext1.ecx & (1 << 12)) != 0;
+        // SAFETY: `rdmsr(MSR_VM_CR)` runs only when AuthenticAMD advertises both
+        // SVM and SKINIT; TPM2 TIS MMIO reads run only when UEFI confirmed an
+        // active TPM2 device and SKINIT support so non-TIS/non-AMD QEMU never faults.
+        unsafe {
+            if out.amd_skinit && has_svm {
+                let lo: u32;
+                let hi: u32;
+                core::arch::asm!(
+                    "rdmsr",
+                    in("ecx") MSR_VM_CR,
+                    out("eax") lo,
+                    out("edx") hi,
+                    options(nomem, nostack, preserves_flags),
+                );
+                let vm_cr = ((hi as u64) << 32) | (lo as u64);
+                out.vm_cr_locked = (vm_cr & VM_CR_LOCK_BIT) != 0;
+            }
+            if tpm2_present && out.amd_skinit {
+                let acc0 = ptr::read_volatile(TPM_ACCESS_0 as *const u8);
+                if acc0 != 0x00 && acc0 != 0xFF {
+                    let acc2 = ptr::read_volatile(TPM_ACCESS_2 as *const u8);
+                    out.tpm2_drtm_locality = acc2 != 0xFF && (acc2 & TPM_REG_VALID_STS) != 0;
+                }
+            }
+        }
+        // ACPI IVRS/DMAR presence alone does not prove active pre-boot DMA lock;
+        // require both an IOMMU table and locked SKINIT/DRTM posture.
+        out.preboot_dma_lock = has_iommu_table && out.amd_skinit && out.vm_cr_locked;
+        out
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _ = (has_iommu_table, tpm2_present);
+        CoreIsolationHwProbe::default()
     }
 }

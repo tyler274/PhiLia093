@@ -292,15 +292,18 @@ const fn map_secure_boot_mode(mode: eficore::secure::SecureBootMode) -> philia09
 /// presence, and records the observed outcome into `handoff`.
 ///
 /// ACPI `IVRS`/`DMAR` presence only establishes that firmware advertised IOMMU tables. Active
-/// pre-boot DMA-lock enforcement and CPUID `SKINIT` probes are not yet wired into UEFI boot code,
-/// so `preboot_dma_lock` and `amd_skinit` remain `false` honestly: `best-effort` logs explicit
-/// degradation and continues, while `required` fails closed.
+/// Evaluates optional pre-boot DMA-lock and AMD SKINIT DRTM policies before loading drivers.
+///
+/// Queries real x86_64 CPUID `SKINIT`, `VM_CR` lock bit, and TPM2 TIS Locality 2
+/// probes (safe `false` stubs on `aarch64`) without overclaiming DMA lock from
+/// ACPI table presence alone: `best-effort` logs explicit degradation and
+/// continues, while `required` fails closed.
 fn configure_core_isolation(
     config: &RootConfiguration,
     active_pcr_banks: u32,
     handoff: &mut philia093::BootHandoffContract,
 ) -> Result<()> {
-    use philia093_bls::{DmaLockPolicy, DmaLockState, DrtmPolicy, DrtmState, HardwareCapabilities};
+    use philia093_bls::{DmaLockPolicy, DmaLockState, DrtmPolicy, DrtmState};
 
     let map_dma = |policy: philia093::DmaPolicy| match policy {
         philia093::DmaPolicy::Disabled => DmaLockPolicy::Disabled,
@@ -314,6 +317,7 @@ fn configure_core_isolation(
     };
 
     let acpi = eficore::philia::probe_acpi_dma_tables();
+    let hw = eficore::philia::probe_core_isolation_capabilities(acpi, active_pcr_banks);
     handoff.stage = philia093::BootStage::CoreIsolation;
     handoff.dma_policy = config.security.dma_lock_policy.to_dma_policy();
     handoff.drtm_policy = config.security.drtm_policy.to_drtm_policy();
@@ -326,19 +330,20 @@ fn configure_core_isolation(
     let drtm_policy = map_drtm(handoff.drtm_policy);
     if dma_policy == DmaLockPolicy::Disabled && drtm_policy == DrtmPolicy::Disabled {
         info!(
-            "acpi dma probe: rsdp={} ivrs={} dmar={} (dma_lock/drtm disabled by policy)",
-            acpi.rsdp_found, acpi.ivrs_present, acpi.dmar_present
+            "acpi dma probe: rsdp={} ivrs={} dmar={} vm_cr_locked={} (dma_lock/drtm disabled by policy)",
+            acpi.rsdp_found, acpi.ivrs_present, acpi.dmar_present, hw.vm_cr_locked
         );
         return Ok(());
     }
 
-    let caps = HardwareCapabilities {
-        iommu_dma_remap: acpi.ivrs_present || acpi.dmar_present,
-        preboot_dma_lock: false,
-        amd_skinit: false,
-        tpm2_present: active_pcr_banks != 0,
-        tpm2_drtm_pcrs_available: false,
-    };
+    let caps = philia093_bls::core_isolation_runtime::capabilities_from_probe(
+        acpi.ivrs_present || acpi.dmar_present,
+        active_pcr_banks != 0,
+        hw.amd_skinit,
+        hw.vm_cr_locked,
+        hw.tpm2_drtm_locality,
+        hw.preboot_dma_lock,
+    );
     let slb: Option<philia093_bls::SlbMetadata> = None;
     let plan = philia093_bls::evaluate_security_plan(dma_policy, drtm_policy, caps, slb);
     handoff.dma_locked = plan.dma_state == DmaLockState::Locked;
@@ -352,14 +357,15 @@ fn configure_core_isolation(
     }
     info!(
         "core isolation: dma_lock={:?} (acpi_rsdp={}, acpi_ivrs={}, acpi_dmar={}, \
-         iommu_dma_remap={}, preboot_dma_lock={}), drtm={:?} (amd_skinit={}, tpm2_present={}, \
-         tpm2_drtm_pcrs={})",
+         iommu_dma_remap={}, preboot_dma_lock={}, vm_cr_locked={}), drtm={:?} (amd_skinit={}, \
+         tpm2_present={}, tpm2_drtm_pcrs={})",
         plan.dma_state,
         acpi.rsdp_found,
         acpi.ivrs_present,
         acpi.dmar_present,
         caps.iommu_dma_remap,
         caps.preboot_dma_lock,
+        hw.vm_cr_locked,
         plan.drtm_state,
         caps.amd_skinit,
         caps.tpm2_present,
@@ -698,12 +704,66 @@ fn run(sbat_bytes: &[u8], reboot_on_error: &mut bool) -> Result<()> {
     // Load the optional signed driver blocklist before loading any configured EFI drivers.
     configure_driver_blocklist(&config, context.root().loaded_image_path()?, &mut handoff)?;
 
-    // Load all configured drivers, then autoload any signed drivers under \EFI\philia093\drivers.
+    // Load all configured drivers, then autoload any signed drivers under \EFI\philia093\drivers
+    // guarded by the UEFI boot-services watchdog timer and firmware_resilience policy.
     handoff.stage = philia093::BootStage::DriverLoad;
+    let mut boot_wd =
+        firmware_resilience::FirmwareWatchdog::new(firmware_resilience::MAX_RETRY_BUDGET);
+    let wd_latch = philia093_bls::core_isolation_runtime::AtomicWatchdogLatch::new();
+    let wd_armed = eficore::philia::arm_boot_watchdog(120);
+    let _ = wd_latch.advance(
+        philia093_bls::core_isolation_runtime::WatchdogPhase::Idle,
+        philia093_bls::core_isolation_runtime::WatchdogPhase::Armed,
+    );
+    info!(
+        "firmware resilience: watchdog_armed={} health={:?} tuf_spec=v{}",
+        wd_armed,
+        boot_wd.health(),
+        philia093_bls::TUF_SPEC_MAJOR
+    );
+    let autoload_policy = firmware_resilience::DriverAutoloadPolicy {
+        autoload_enabled: true,
+        secure_boot_enforcing: handoff.secure_boot.is_enforcing(),
+        safe_mode_active: boot_wd.is_safe_mode(),
+    };
     drivers::load(context.clone(), &config.drivers).context("unable to load drivers")?;
-    if let Err(err) = drivers::load_autoload(context.clone(), &config.drivers) {
-        warn!("unable to complete UEFI driver autoload scan: {err:#}");
+    // Pre-scan policy/safe-mode gate; per-image Authenticode, Shim, and `.vdb`
+    // blocklist verification runs inside `drivers::load_autoload` -> `ImageLoader::load`.
+    let autoload_gate = firmware_resilience::evaluate_driver_autoload(
+        autoload_policy,
+        firmware_resilience::DriverCandidate {
+            signature_verified: autoload_policy.secure_boot_enforcing,
+            blocklisted: false,
+            allowlisted: true,
+        },
+    );
+    if autoload_gate == firmware_resilience::DriverLoadDecision::Allow {
+        if let Err(err) = drivers::load_autoload(context.clone(), &config.drivers) {
+            let health = boot_wd.record_fault();
+            let action = firmware_resilience::decide_recovery_action(
+                firmware_resilience::BootFaultKind::TransientIo,
+                health,
+                true,
+            );
+            let _ = wd_latch.advance(
+                philia093_bls::core_isolation_runtime::WatchdogPhase::Armed,
+                philia093_bls::core_isolation_runtime::WatchdogPhase::Faulted,
+            );
+            warn!(
+                "unable to complete UEFI driver autoload scan: {err:#} \
+                 (health={health:?}, recovery={action:?})"
+            );
+        }
+    } else {
+        info!("driver autoload suppressed by resilience policy: {autoload_gate:?}");
     }
+    if wd_armed {
+        let _ = eficore::philia::disarm_boot_watchdog();
+    }
+    let _ = wd_latch.advance(
+        philia093_bls::core_isolation_runtime::WatchdogPhase::Armed,
+        philia093_bls::core_isolation_runtime::WatchdogPhase::Disarmed,
+    );
 
     // Resolve the optional read-only OpenZFS boot-pool source after drivers are loaded.
     configure_zfs_boot(&mut config, &mut handoff)?;

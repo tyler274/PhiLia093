@@ -208,3 +208,31 @@ impl InstalledPhiliaHandoff {
         self.crc32
     }
 }
+
+/// Safe wrapper over hardware Core Isolation probes (`CPUID SKINIT`, `VM_CR`,
+/// TPM2 DRTM locality, and pre-boot DMA lock). Returns all `false` on `aarch64`.
+#[must_use]
+pub fn probe_core_isolation_capabilities(
+    acpi: AcpiDmaProbe,
+    active_pcr_banks: u32,
+) -> eficore_abi::philia::CoreIsolationHwProbe {
+    eficore_abi::philia::probe_core_isolation_hw(
+        acpi.ivrs_present || acpi.dmar_present,
+        active_pcr_banks != 0,
+    )
+}
+
+/// Arms the UEFI boot-services watchdog timer (`watchdog_code >= 0x10000`).
+/// Returns `true` when firmware accepted the timer.
+#[must_use]
+pub fn arm_boot_watchdog(timeout_secs: usize) -> bool {
+    const PHILIA_WATCHDOG_CODE: u64 = 0x1_0930;
+    uefi::boot::set_watchdog_timer(timeout_secs, PHILIA_WATCHDOG_CODE, None).is_ok()
+}
+
+/// Disarms the UEFI boot-services watchdog timer.
+/// Returns `true` when firmware cleared the timer.
+#[must_use]
+pub fn disarm_boot_watchdog() -> bool {
+    uefi::boot::set_watchdog_timer(0, 0, None).is_ok()
+}
