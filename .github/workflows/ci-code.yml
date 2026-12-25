@@ -112,8 +112,14 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: run proof ratchet
-      run: ./hack/proof-ratchet.sh
+    - name: run proof ratchet and drift self-tests
+      run: |
+        ./hack/proof-ratchet.sh --self-test
+        ./hack/proof-ratchet.sh
+        ./hack/check-lean.sh --self-test
+        ./hack/check-lean.sh
+        python3 -W error -B scripts/test_check_proof_drift.py -v
+        python3 -W error -B scripts/check-proof-drift.py
 
   verus:
     name: verus

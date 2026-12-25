@@ -59,10 +59,10 @@ fi
 
 FAILURES=0
 for f in "${VERUS_FILES[@]}"; do
-  # Reject explicit proof escapes (assume/admit/unsafe) outside comments.
-  if grep -nE '(^|[^A-Za-z0-9_])(assume|admit|unsafe)([^A-Za-z0-9_]|$)' "${f}" \
+  # Reject explicit proof escapes (assume/admit/external_body/unsafe/axiom) outside comments.
+  if grep -nE '(^|[^A-Za-z0-9_])(assume|admit|external_body|unsafe|axiom)([^A-Za-z0-9_]|$)' "${f}" \
     | grep -vE '^[0-9]+:[[:space:]]*//' | grep -q .; then
-    echo "run-verus.sh: forbidden token (assume/admit/unsafe) in ${f}" >&2
+    echo "run-verus.sh: forbidden token (assume/admit/external_body/unsafe/axiom) in ${f}" >&2
     FAILURES=$((FAILURES + 1))
     continue
   fi
