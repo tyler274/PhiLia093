@@ -1,10 +1,10 @@
 {
   "schema": "philia093-proof-ratchet/v2",
-  "verus_proof_fns": 119,
-  "kani_harnesses": 101,
+  "verus_proof_fns": 131,
+  "kani_harnesses": 105,
   "loom_tests": 11,
   "lean_theorems": 37,
-  "host_tests": 408,
+  "host_tests": 411,
   "max_verus_escapes": 0,
   "max_kani_assumes": 0,
   "max_lean_escapes": 0,

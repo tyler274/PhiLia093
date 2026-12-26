@@ -41,6 +41,9 @@ pub mod multiboot2;
 /// ACPI DMA-table probing and PhiLia093 binary configuration table installation.
 pub mod philia;
 
+/// Pure-safe overflow-checked buffer, page-rounding, alignment, and overlap helpers.
+pub use philia093::safe_buf;
+
 /// Shim lock protocol call and `EFI_SECURITY_ARCH{,2}` hook trampoline.
 pub mod shim;
 

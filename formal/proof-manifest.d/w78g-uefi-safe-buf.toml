@@ -1,0 +1,20 @@
+# Drop-in proof manifest entry for Wave 78 Track W78G (DAB-1452):
+# Pure-safe UEFI buffer, page-rounding, alignment, and overlap helpers in eficore-abi.
+
+[[entry]]
+proof = "formal/verus/w78g_uefi_safe_buf_invariants.rs"
+targets = [
+  "crates/philia093/src/safe_buf.rs",
+  "crates/eficore-abi/src/devicetree.rs",
+  "crates/eficore-abi/src/media_loader.rs",
+]
+symbols = [
+  "BufferFillPlan",
+  "checked_page_count",
+  "checked_page_bytes",
+  "plan_buffer_fill",
+  "checked_subrange",
+  "ranges_overlap",
+  "is_aligned",
+]
+binding = "model-bound"

@@ -62,6 +62,9 @@ pub struct SecurityHook;
 
 impl SecurityHook {
     /// Calls the original `EFI_SECURITY_ARCH` hook with `this`, `status`, and `path`.
+    ///
+    /// # Safety
+    /// `this` and `path` must satisfy the firmware `EFI_SECURITY_ARCH` protocol contract.
     unsafe fn original_file_authentication_state(
         this: *const SecurityArchProtocol,
         status: u32,
