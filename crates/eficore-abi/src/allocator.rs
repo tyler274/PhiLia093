@@ -20,6 +20,9 @@ static ALLOCATOR: ElyMalloc = ElyMalloc;
 
 /// UEFI `EVT_SIGNAL_EXIT_BOOT_SERVICES` notification callback that severs ElyMalloc's
 /// Boot Services and protocol pointers atomically at the `ExitBootServices` boundary.
+///
+/// # Safety
+/// Must only be invoked by UEFI firmware as an `EVT_SIGNAL_EXIT_BOOT_SERVICES` callback.
 unsafe extern "efiapi" fn on_exit_boot_services(_event: Event, _context: Option<NonNull<c_void>>) {
     elymalloc_uefi::exit_boot_services();
 }

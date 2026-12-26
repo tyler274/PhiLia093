@@ -90,9 +90,8 @@ pub fn has_output() -> bool {
 /// Initialize the logging environment, calling panic if something goes wrong.
 pub fn init() {
     // Retrieve the stdout handle and set it as the output for the global logger.
+    // SAFETY: The stdout handle is valid for the lifetime of UEFI boot services.
     uefi::system::with_stdout(|stdout| unsafe {
-        // SAFETY: We are using the stdout handle to create a pointer to the output.
-        // The handle is global and is guaranteed to be valid for the lifetime of the program.
         LOGGER.set_output(stdout);
     });
 

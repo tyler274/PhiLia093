@@ -29,6 +29,8 @@ pub mod boot_discovery;
 pub mod fdt;
 /// Pure helpers for the Linux `EFI_RANDOM_SEED_TABLE_GUID` handoff table.
 pub mod rng;
+/// Pure-safe overflow-checked buffer, page-rounding, alignment, and overlap helpers.
+pub mod safe_buf;
 
 /// Canonical bootloader display name.
 pub const PHILIA_BOOT_NAME: &str = "PhiLia093";

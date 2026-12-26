@@ -1,6 +1,7 @@
 //! Low-level UEFI devicetree page allocation, firmware fixup, and configuration table guard.
 
 use crate::handle::{find_handle, open_shared};
+use crate::safe_buf::{checked_page_bytes, ranges_overlap, required_page_count};
 use anyhow::{Context, Result, anyhow};
 use core::ffi::c_void;
 use core::ptr::{self, NonNull};
@@ -56,6 +57,25 @@ impl InstalledDeviceTree {
             .context("unable to allocate memory for the devicetree")
     }
 
+    fn alloc_and_copy(dtb: &[u8], min_bytes: usize) -> Result<(NonNull<u8>, usize)> {
+        let count = required_page_count(min_bytes, dtb.len(), PAGE_SIZE)
+            .ok_or_else(|| anyhow!("devicetree size overflow"))?;
+        let pages = Self::allocate(count)?;
+        if ranges_overlap(
+            dtb.as_ptr() as usize,
+            dtb.len(),
+            pages.as_ptr() as usize,
+            dtb.len(),
+        ) {
+            // SAFETY: Allocation overlapped source; release before returning error.
+            let _ = unsafe { uefi::boot::free_pages(pages, count) };
+            return Err(anyhow!("devicetree allocation overlaps source buffer"));
+        }
+        // SAFETY: `count * PAGE_SIZE >= dtb.len()` and `ranges_overlap` verified disjointness.
+        unsafe { ptr::copy_nonoverlapping(dtb.as_ptr(), pages.as_ptr(), dtb.len()) };
+        Ok((pages, count))
+    }
+
     /// Installs `dtb` bytes as the firmware flattened devicetree table until dropped.
     ///
     /// Callers should validate the FDT header before calling this function.
@@ -68,10 +88,7 @@ impl InstalledDeviceTree {
                 .unwrap_or(ptr::null())
         });
 
-        let count = dtb.len().div_ceil(PAGE_SIZE);
-        let pages = Self::allocate(count)?;
-        // SAFETY: The pages are at least as large as the devicetree, and don't overlap it.
-        unsafe { ptr::copy_nonoverlapping(dtb.as_ptr(), pages.as_ptr(), dtb.len()) };
+        let (pages, count) = Self::alloc_and_copy(dtb, dtb.len())?;
         let mut tree = Self {
             pages,
             count,
@@ -110,21 +127,20 @@ impl InstalledDeviceTree {
         let this: *mut DtFixupProtocol = &mut *protocol;
         let flags = DT_APPLY_FIXUPS | DT_RESERVE_MEMORY;
 
-        let mut size = self.count * PAGE_SIZE;
+        let mut size = checked_page_bytes(self.count, PAGE_SIZE)
+            .ok_or_else(|| anyhow!("devicetree page capacity overflow"))?;
         // SAFETY: The pages are valid for the size that is passed.
         let mut status = unsafe { fixup(this, self.pages.as_ptr().cast(), &mut size, flags) };
         if status == Status::BUFFER_TOO_SMALL {
-            let count = size.div_ceil(PAGE_SIZE);
-            let pages = Self::allocate(count)?;
-            // SAFETY: The new pages are larger than the devicetree, and don't overlap it.
-            unsafe { ptr::copy_nonoverlapping(dtb.as_ptr(), pages.as_ptr(), dtb.len()) };
+            let (pages, count) = Self::alloc_and_copy(dtb, size)?;
             // SAFETY: The old pages came from the same allocator and nothing refers to them yet.
             if let Err(error) = unsafe { uefi::boot::free_pages(self.pages, self.count) } {
                 warn!("unable to free the devicetree memory: {}", error);
             }
             self.pages = pages;
             self.count = count;
-            size = count * PAGE_SIZE;
+            size = checked_page_bytes(count, PAGE_SIZE)
+                .ok_or_else(|| anyhow!("devicetree fixup page capacity overflow"))?;
             // SAFETY: The new pages are valid for the size that is passed.
             status = unsafe { fixup(this, self.pages.as_ptr().cast(), &mut size, flags) };
         }

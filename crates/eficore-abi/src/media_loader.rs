@@ -1,3 +1,4 @@
+use crate::safe_buf::{BufferFillPlan, plan_buffer_fill};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use anyhow::{Context, Result, bail};
@@ -73,27 +74,21 @@ impl MediaLoaderHandle {
             return Status::UNSUPPORTED;
         }
 
-        // SAFETY: Validated as safe because this is checked to be non-null. It is the caller's
-        // responsibility to ensure that the right pointer is passed for [this].
+        // SAFETY: `this` is checked non-null above; caller upholds UEFI `LoadFile2` contract.
         unsafe {
-            // Check if the length and address are valid.
             if (*this).length == 0 || (*this).address.is_null() {
                 return Status::NOT_FOUND;
             }
-
-            // Check if the buffer is large enough.
-            // If it is not, we need to set the buffer size to the length of the data.
-            // This is the way that Linux calls this function, to check the size to allocate
-            // for the buffer that holds the data.
-            if buffer.is_null() || *buffer_size < (*this).length {
-                *buffer_size = (*this).length;
-                return Status::BUFFER_TOO_SMALL;
+            match plan_buffer_fill((*this).length, *buffer_size, buffer.is_null()) {
+                BufferFillPlan::TooSmall(needed) => {
+                    *buffer_size = needed;
+                    return Status::BUFFER_TOO_SMALL;
+                }
+                BufferFillPlan::Copy(len) => {
+                    buffer.copy_from((*this).address, len);
+                    *buffer_size = len;
+                }
             }
-
-            // Copy the data into the buffer.
-            buffer.copy_from((*this).address, (*this).length);
-            // Set the buffer size to the length of the data.
-            *buffer_size = (*this).length;
         }
 
         // We've successfully loaded the data.

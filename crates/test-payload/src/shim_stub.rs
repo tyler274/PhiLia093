@@ -97,11 +97,15 @@ fn verify_via_firmware(buffer: *const c_void, buffer_size: u32) -> Status {
     status
 }
 
+/// # Safety
+/// Must satisfy the `ShimLockProtocol::Verify` ABI contract for `buffer` and `buffer_size`.
 #[cfg(target_arch = "x86_64")]
 unsafe extern "sysv64" fn shim_verify(buffer: *const c_void, buffer_size: u32) -> Status {
     verify_via_firmware(buffer, buffer_size)
 }
 
+/// # Safety
+/// Must satisfy the `ShimLockProtocol::Verify` ABI contract for `buffer` and `buffer_size`.
 #[cfg(target_arch = "aarch64")]
 unsafe extern "efiapi" fn shim_verify(buffer: *const c_void, buffer_size: u32) -> Status {
     verify_via_firmware(buffer, buffer_size)
