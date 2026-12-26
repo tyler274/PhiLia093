@@ -15,6 +15,11 @@ on:
         required: false
         default: ""
         type: string
+      upload_assets:
+        description: "Assemble and upload attested UEFI release assets for the tag"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read # Needed to checkout the repository.
@@ -35,7 +40,7 @@ jobs:
       name: crates-io
     steps:
     - name: harden runner
-      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
       with:
         egress-policy: audit
 
@@ -43,6 +48,14 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
+        persist-credentials: false
+
+    - name: checkout elysian-release-guard
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: tyler274/elysian-realm
+        path: _elysian_realm
+        fetch-depth: 1
         persist-credentials: false
 
     - name: setup python
@@ -70,10 +83,24 @@ jobs:
           python3 -W error -B scripts/check-semver.py --manifest crates/philia093/Cargo.toml --allow-equal
         fi
 
+    - name: run elysian-release-guard verification
+      run: |
+        set -euo pipefail
+        GUARD="_elysian_realm/crates/elysian-release-guard/Cargo.toml"
+        if [[ -f "${GUARD}" ]]; then
+          EXPECTED="$(python3 -c 'import tomllib; print(tomllib.load(open("crates/philia093/Cargo.toml", "rb"))["package"]["version"])')"
+          for crate in philia093 philia demiurge; do
+            cargo run --manifest-path "${GUARD}" -- check-workspace "crates/${crate}/Cargo.toml" "${EXPECTED}"
+          done
+          cargo run --manifest-path "${GUARD}" -- topo-order philia093: philia:philia093 demiurge:philia093
+        else
+          echo "Note: elysian-release-guard not yet present on elysian-realm main; skipping until tyler274/elysian-realm#256 merges."
+        fi
+
     - name: verify publishable crate READMEs and zero em dashes
       run: |
         set -euo pipefail
-        for dir in bls build config eficore eficore-abi parsing zfs philia093 philia demiurge; do
+        for dir in bls boot build config eficore eficore-abi menu-core parsing zfs philia093 philia demiurge; do
           readme="crates/${dir}/README.md"
           manifest="crates/${dir}/Cargo.toml"
           if [[ ! -s "${readme}" ]]; then
@@ -135,3 +162,38 @@ jobs:
           echo "Publishing ${crate} ${version} to crates.io..."
           CARGO_REGISTRY_TOKEN="${TOKEN}" cargo publish --locked -p "${crate}"
         done
+
+  release-assets:
+    name: Assemble & Attest Release Assets
+    needs: verify-and-publish
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.upload_assets == true && inputs.tag != '')
+    permissions:
+      contents: write # Needed to upload release assets.
+      id-token: write # Needed for attestation.
+      attestations: write # Needed for attestations.
+    runs-on: ubuntu-latest
+    steps:
+    - name: harden runner
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: checkout tagged release
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: "refs/tags/${{ github.event.release.tag_name || inputs.tag }}"
+        persist-credentials: false
+
+    - name: assemble release artifacts
+      run: ./hack/assemble.sh
+
+    - name: attest release artifacts
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: target/assemble/*
+
+    - name: upload release artifacts
+      env:
+        GITHUB_TOKEN: "${{ github.token }}"
+        RELEASE_TAG: "${{ github.event.release.tag_name || inputs.tag }}"
+      run: ./hack/ci/upload-release-assets.sh

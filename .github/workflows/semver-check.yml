@@ -23,7 +23,7 @@ jobs:
       contents: read # Needed to read git tags and crate sources.
     steps:
     - name: harden runner
-      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
       with:
         egress-policy: audit
 
@@ -31,6 +31,14 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
+        persist-credentials: false
+
+    - name: checkout elysian-release-guard
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: tyler274/elysian-realm
+        path: _elysian_realm
+        fetch-depth: 1
         persist-credentials: false
 
     - name: setup python
@@ -52,3 +60,16 @@ jobs:
       env:
         RUSTDOCFLAGS: "-D warnings -D rustdoc::broken_intra_doc_links"
       run: cargo doc --no-deps --locked -p philia093 --target x86_64-unknown-uefi
+
+    - name: run elysian-release-guard checks
+      run: |
+        set -euo pipefail
+        GUARD="_elysian_realm/crates/elysian-release-guard/Cargo.toml"
+        if [[ -f "${GUARD}" ]]; then
+          EXPECTED="$(python3 -c 'import tomllib; print(tomllib.load(open("crates/philia093/Cargo.toml", "rb"))["package"]["version"])')"
+          for crate in philia093 philia demiurge; do
+            cargo run --manifest-path "${GUARD}" -- check-workspace "crates/${crate}/Cargo.toml" "${EXPECTED}"
+          done
+        else
+          echo "Note: elysian-release-guard not yet present on elysian-realm main; skipping until tyler274/elysian-realm#256 merges."
+        fi

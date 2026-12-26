@@ -12,7 +12,7 @@ without pulling in UEFI firmware bindings.
 
 ```toml
 [dependencies]
-demiurge = "0.1.0-alpha.2"
+demiurge = "0.1.0-alpha.4"
 ```
 
 ```rust

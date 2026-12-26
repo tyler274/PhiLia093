@@ -1,3 +1,3 @@
-# Sprout Bootloader
+# PhiLia093 Bootloader
 
-The main bootable crate of the Sprout bootloader.
+The main bootable crate of the PhiLia093 UEFI bootloader.

@@ -90,7 +90,7 @@ autoconfigure = true
 
 ## Benchmarks & Recent Security Hardening (Wave 66-67)
 
-Workspace version is `0.0.32` (no GitHub Release tag yet). Measured cold-boot parser and rollback optimizations merged in **`#45`** (`6e213c73`):
+Workspace version is `0.1.0-alpha.4`. Measured cold-boot parser and rollback optimizations merged in **`#45`** (`6e213c73`):
 
 | Workload | Before | After | Speedup |
 | --- | ---: | ---: | ---: |
