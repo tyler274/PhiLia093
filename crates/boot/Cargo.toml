@@ -1,6 +1,7 @@
 [package]
 name = "philia093-boot"
 description = "PhiLia093: Modern UEFI Bootloader"
+readme = "README.md"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true

@@ -22,7 +22,7 @@ resolver = "3"
 
 [workspace.package]
 license = "Apache-2.0"
-version = "0.0.32"
+version = "0.1.0-alpha.4"
 homepage = "https://github.com/tyler274/PhiLia093"
 repository = "https://github.com/tyler274/PhiLia093"
 edition = "2024"
@@ -71,14 +71,13 @@ default-features = false
 features = ["serde", "parse"]
 
 [workspace.dependencies.elymalloc-core]
-git = "https://github.com/tyler274/ElyMalloc.git"
-branch = "main3"
+package = "elymalloc"
+version = "3.8.3"
 default-features = false
 features = ["uefi"]
 
 [workspace.dependencies.elysia-zfs]
-git = "https://github.com/tyler274/Elysia.git"
-branch = "master"
+version = "0.1.1"
 default-features = false
 
 [workspace.dependencies.uefi]

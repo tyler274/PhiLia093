@@ -1,6 +1,7 @@
 [package]
 name = "philia093-menu-core"
 description = "Pure-safe no_std state, theme, layout, and fallback core for the PhiLia093 Elysia boot menu"
+readme = "README.md"
 license.workspace = true
 version.workspace = true
 homepage.workspace = true
