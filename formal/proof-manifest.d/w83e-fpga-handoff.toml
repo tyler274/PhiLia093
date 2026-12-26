@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 83 Track 83E (DAB-1432):
+# PhiLia093 FPGA bitstream trust-anchor and TPM2 measurement handoff table.
+
+[[entry]]
+proof = "formal/verus/w83e_fpga_handoff.rs"
+targets = [
+  "crates/philia093/src/fpga_trust.rs",
+]
+symbols = [
+  "FpgaTrustAnchorHandoff",
+  "FpgaHandoffError",
+  "validate",
+  "can_accept_epoch",
+  "advance_epoch",
+  "verify_measured_digest",
+]
+constants = { FPGA_HANDOFF_BINARY_LEN = 128, FPGA_MAX_PCR_INDEX = 23, FPGA_FLAGS_KNOWN_MASK = 7 }
+binding = "model-bound"
