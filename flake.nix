@@ -7,6 +7,12 @@
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Keep in sync with rust-toolchain.toml (1.99.1). Using a flake=false file
+    # input avoids IFD (fenix.fromToolchainFile reads a fetchurl derivation).
+    rust-manifest = {
+      url = "file+https://static.rust-lang.org/dist/channel-rust-1.99.1.toml";
+      flake = false;
+    };
     elyos-formal.url = "github:tyler274/elysian-realm?dir=nix/formal-toolchain";
   };
 
@@ -15,6 +21,7 @@
       self,
       nixpkgs,
       fenix,
+      rust-manifest,
       elyos-formal,
     }:
     let
@@ -24,11 +31,6 @@
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       # Keep in sync with rust-toolchain.toml (1.99.1 + x86_64/aarch64-unknown-uefi).
-      toolchainHash = "sha256-+xUr6Al1wZSqX8aEsq7DpuFOK4Ve/i+qTl+K5uWQ9GM=";
-      cargoOutputHashes = {
-        "elymalloc-core-3.7.2" = "sha256-vo5O2PSQxbOvdcDhO0X2fF30kTM7Emr5ziMy+NRFG0Y=";
-        "elysia-zfs-0.1.0" = "sha256-gsIOBhC5motkBBqricU1dZPK6hIFgZPwbwb/B+TgEiU=";
-      };
       mkPhilia093Efi =
         {
           pkgs,
@@ -43,7 +45,6 @@
 
           cargoDeps = pkgs.rustPlatform.importCargoLock {
             lockFile = ./Cargo.lock;
-            outputHashes = cargoOutputHashes;
           };
 
           nativeBuildInputs = [
@@ -86,10 +87,17 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          rustToolchain = fenix.packages.${system}.fromToolchainFile {
-            file = ./rust-toolchain.toml;
-            sha256 = toolchainHash;
-          };
+          fenixPkgs = fenix.packages.${system};
+          manifest = fenixPkgs.fromManifestFile rust-manifest;
+          rustToolchain = fenixPkgs.combine [
+            manifest.rustc
+            manifest.cargo
+            manifest.rust-std
+            manifest.rustfmt
+            manifest.clippy
+            (fenixPkgs.targets.x86_64-unknown-uefi.fromManifestFile rust-manifest).rust-std
+            (fenixPkgs.targets.aarch64-unknown-uefi.fromManifestFile rust-manifest).rust-std
+          ];
           efiArch =
             if system == "x86_64-linux" then
               "x86_64"
