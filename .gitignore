@@ -35,3 +35,4 @@ cli.md
 /image-cache
 
 /out
+.direnv/
