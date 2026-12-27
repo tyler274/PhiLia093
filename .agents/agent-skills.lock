@@ -1,11 +1,11 @@
 {
   "source": "https://github.com/tyler274/agent-skills",
-  "revision": "c1e5e3e96d89232ac1b0e5420d16c515d75254f6",
+  "revision": "57bff809a5b6dfac8af284f793330e9733dd1726",
   "profiles": [
     "elyos-boot"
   ],
   "sha256": {
-    ".agents/skills/elysia-formal-concurrency/SKILL.md": "075383be76a1592fcb673c1f99c6cff2fe6f127d03147a8415a9600a189f6505",
+    ".agents/skills/elysia-formal-concurrency/SKILL.md": "6c8bcbb7b4ff6e17ea56dadca8623b7b4b9d654109a6098635375e322d0cf027",
     ".agents/skills/firecracker-kernel-debug/SKILL.md": "2dc2b117246fd91ec4042e43b25fc7a4ff47be2d55affc63044ba7a471064c48",
     ".agents/skills/rust-uefi-secureboot-dev/SKILL.md": "684407e1ea32c4acd820fa6c4d7cca53a7d3ff307d43a75e3a99bcd1aa370de1"
   }
