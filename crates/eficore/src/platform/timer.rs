@@ -8,6 +8,10 @@ use log::warn;
 #[cfg(target_arch = "aarch64")]
 pub mod aarch64;
 
+/// Support for riscv64 timers.
+#[cfg(target_arch = "riscv64")]
+pub mod riscv64;
+
 /// Support for x86_64 timers.
 #[cfg(target_arch = "x86_64")]
 pub mod x86_64;
@@ -51,6 +55,8 @@ impl TickFrequency {
 fn arch_ticks() -> u64 {
     #[cfg(target_arch = "aarch64")]
     return aarch64::ticks();
+    #[cfg(target_arch = "riscv64")]
+    return riscv64::ticks();
     #[cfg(target_arch = "x86_64")]
     return x86_64::ticks();
 }
@@ -59,6 +65,8 @@ fn arch_ticks() -> u64 {
 fn arch_frequency() -> TickFrequency {
     #[cfg(target_arch = "aarch64")]
     let frequency = aarch64::frequency();
+    #[cfg(target_arch = "riscv64")]
+    let frequency = riscv64::frequency();
     #[cfg(target_arch = "x86_64")]
     let frequency = x86_64::frequency();
     // Some firmware does not program the timer frequency. The timer is only used to report

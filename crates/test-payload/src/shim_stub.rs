@@ -38,7 +38,7 @@ static VERIFY_DEVICE_PATH: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 struct ShimLockProtocol {
     #[cfg(target_arch = "x86_64")]
     shim_verify: unsafe extern "sysv64" fn(buffer: *const c_void, buffer_size: u32) -> Status,
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
     shim_verify: unsafe extern "efiapi" fn(buffer: *const c_void, buffer_size: u32) -> Status,
     _generate_header: *mut c_void,
     _read_header: *mut c_void,
@@ -106,7 +106,7 @@ unsafe extern "sysv64" fn shim_verify(buffer: *const c_void, buffer_size: u32) -
 
 /// # Safety
 /// Must satisfy the `ShimLockProtocol::Verify` ABI contract for `buffer` and `buffer_size`.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 unsafe extern "efiapi" fn shim_verify(buffer: *const c_void, buffer_size: u32) -> Status {
     verify_via_firmware(buffer, buffer_size)
 }

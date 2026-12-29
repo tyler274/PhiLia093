@@ -30,3 +30,15 @@ pub fn cntfrq_el0() -> u64 {
     }
     frequency
 }
+
+/// Reads the `riscv64` time counter CSR (`time`).
+#[cfg(target_arch = "riscv64")]
+pub fn rdtime() -> u64 {
+    let counter: u64;
+    // SAFETY: Reading the RISC-V `time` CSR is a read-only unprivileged counter read with no
+    // memory side effects.
+    unsafe {
+        core::arch::asm!("csrr {}, time", out(reg) counter, options(nomem, nostack));
+    }
+    counter
+}

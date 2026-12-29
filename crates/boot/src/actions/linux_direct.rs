@@ -14,7 +14,7 @@ use crate::linux_direct::{
     build_arm64_boot_plan, parse_arm64_image, stage_arm64_image_checked,
     validate_spans_page_disjoint,
 };
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 use crate::linux_direct::{
     build_x86_boot_plan, parse_x86_bzimage, stage_x86_bzimage_checked, validate_spans_page_disjoint,
 };
@@ -133,7 +133,7 @@ pub fn linux_direct(
     let cmdline_span = PhysicalSpan::from_start_len(cmdline.as_ptr() as usize as u64, cmdline_len)
         .map_err(|err| anyhow::anyhow!("invalid Linux direct cmdline span: {:?}", err))?;
 
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
     let (plan, staged_bytes) = {
         let header = parse_x86_bzimage(&kernel_bytes)
             .map_err(|err| anyhow::anyhow!("invalid Linux direct kernel header: {:?}", err))?;
@@ -148,6 +148,12 @@ pub fn linux_direct(
         buf.truncate(copied);
         (plan, buf)
     };
+
+    #[cfg(target_arch = "riscv64")]
+    bail!(
+        "stubless linux-direct relocation is not yet enabled on riscv64; \
+         use UEFI PE/COFF or OpenSBI handoff"
+    );
 
     #[cfg(target_arch = "aarch64")]
     let (plan, staged_bytes) = {

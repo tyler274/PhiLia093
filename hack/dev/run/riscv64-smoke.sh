@@ -26,13 +26,22 @@ else
 fi
 
 # 1. Always validate pure-safe RISC-V / OFW DeviceTree handoff invariants on the host.
+cargo test --locked -p philia093 --lib riscv64
 cargo test --locked -p philia093-bls --lib ofw_dt
 cargo test --locked -p philia093-bls --test m10f_integration
 echo "PASS: host RISC-V/OFW DeviceTree validation suite"
 
+# 1b. Cross-check pure no_std handoff crate on riscv64gc-unknown-none-elf when installed.
+if rustup target list --installed | grep -qx "riscv64gc-unknown-none-elf"; then
+	cargo check --locked --target riscv64gc-unknown-none-elf -p philia093
+	echo "PASS: riscv64gc-unknown-none-elf pure crate check"
+else
+	echo "SKIP: rustup target 'riscv64gc-unknown-none-elf' not installed"
+fi
+
 # 2. Check whether the RISC-V UEFI target is installed.
 if ! rustup target list --installed | grep -qx "${TARGET}"; then
-	echo "SKIP: rustup target '${TARGET}' not installed (host OFW DT validation passed)"
+	echo "SKIP: rustup target '${TARGET}' not installed (upstream rustc target unavailable; host + none-elf checks done)"
 	exit 0
 fi
 
@@ -50,16 +59,36 @@ if [ ! -f "${EFI_BIN}" ]; then
 	exit 0
 fi
 
-if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
+QEMU_BIN="$(command -v qemu-system-riscv64 || true)"
+if [ -z "${QEMU_BIN}" ]; then
+	for cand in /nix/store/*qemu*/bin/qemu-system-riscv64; do
+		if [ -x "${cand}" ]; then
+			QEMU_BIN="${cand}"
+			break
+		fi
+	done
+fi
+if [ -z "${QEMU_BIN}" ] || [ ! -x "${QEMU_BIN}" ]; then
 	echo "SKIP: qemu-system-riscv64 not installed on host (build verified: ${EFI_BIN})"
 	exit 0
+fi
+
+SWTPM_BIN="$(command -v swtpm || true)"
+if [ -z "${SWTPM_BIN}" ]; then
+	for cand in /nix/store/*swtpm*/bin/swtpm; do
+		if [ -x "${cand}" ]; then
+			SWTPM_BIN="${cand}"
+			break
+		fi
+	done
 fi
 
 FIRMWARE="${QEMU_RISCV_FIRMWARE:-}"
 if [ -z "${FIRMWARE}" ]; then
 	for cand in \
 		/usr/share/edk2/riscv/RISCV_VIRT_CODE.fd \
-		/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd; do
+		/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd \
+		/nix/store/*OVMF-riscv64*/FV/RISCV_VIRT_CODE.fd; do
 		if [ -f "${cand}" ]; then
 			FIRMWARE="${cand}"
 			break
@@ -72,7 +101,7 @@ if [ -z "${FIRMWARE}" ] || [ ! -f "${FIRMWARE}" ]; then
 	exit 0
 fi
 
-TMPDIR_SMOKE="$(mktemp -d)"
+TMPDIR_SMOKE="$(mktemp -d "${TMPDIR:-/agents/elysian/host/tmp}/philia-rv64-smoke.XXXXXX")"
 trap 'rm -rf "${TMPDIR_SMOKE}"' EXIT
 
 ESP_DIR="${TMPDIR_SMOKE}/esp"
@@ -85,9 +114,21 @@ version = 1
 menu-timeout = 0
 EOF
 
+TPM_ARGS=()
+if [ -n "${SWTPM_BIN}" ] && [ -x "${SWTPM_BIN}" ]; then
+	mkdir -p "${TMPDIR_SMOKE}/tpm"
+	"${SWTPM_BIN}" socket --tpm2 --tpmstate "dir=${TMPDIR_SMOKE}/tpm" \
+		--ctrl "type=unixio,path=${TMPDIR_SMOKE}/swtpm.sock" --terminate \
+		>/dev/null 2>&1 &
+	TPM_PID=$!
+	trap 'kill "${TPM_PID}" 2>/dev/null || true; rm -rf "${TMPDIR_SMOKE}"' EXIT
+	sleep 0.3
+	TPM_ARGS=(-chardev "socket,id=chrtpm,path=${TMPDIR_SMOKE}/swtpm.sock" -tpmdev "emulator,id=tpm0,chardev=chrtpm" -device "tpm-tis-device,tpmdev=tpm0")
+fi
+
 SERIAL_LOG="${TMPDIR_SMOKE}/serial.log"
 set +e
-timeout "${TIMEOUT_SECS}" qemu-system-riscv64 \
+timeout "${TIMEOUT_SECS}" "${QEMU_BIN}" \
 	-M virt \
 	-m 1024 \
 	-smp 2 \
@@ -95,6 +136,7 @@ timeout "${TIMEOUT_SECS}" qemu-system-riscv64 \
 	-nographic \
 	-drive "if=pflash,format=raw,readonly=on,file=${FIRMWARE}" \
 	-drive "file=fat:rw:${ESP_DIR},format=raw,media=disk" \
+	"${TPM_ARGS[@]}" \
 	-serial "file:${SERIAL_LOG}" \
 	-monitor none \
 	>/dev/null 2>&1
