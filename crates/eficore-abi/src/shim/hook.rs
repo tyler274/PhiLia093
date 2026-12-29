@@ -111,14 +111,10 @@ impl SecurityHook {
         path: *const FfiDevicePath,
     ) -> Status {
         let verifier = GLOBAL_HOOK_STATE.lock().as_ref().map(|s| s.verify_path);
-        let Some(verify_path) = verifier else {
+        let (Some(verify_path), false) = (verifier, path.is_null()) else {
             // SAFETY: Arguments are forwarded unchanged to the original firmware hook.
             return unsafe { Self::original_file_authentication_state(this, status, path) };
         };
-        if path.is_null() {
-            // SAFETY: Arguments are forwarded unchanged to the original firmware hook.
-            return unsafe { Self::original_file_authentication_state(this, status, path) };
-        }
 
         // SAFETY: `path` is non-null and firmware guarantees it remains valid for the
         // duration of this synchronous `file_authentication_state` call.
