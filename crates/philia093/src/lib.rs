@@ -29,6 +29,8 @@ pub mod boot_discovery;
 pub mod fdt;
 /// Pure FPGA bitstream trust-anchor and TPM2 measurement handoff table (`PL093FPG`).
 pub mod fpga_trust;
+/// Pure RISC-V 64 (`riscv64gc`) UEFI/OpenSBI handoff, discovery, and memory-map helpers.
+pub mod riscv64;
 /// Pure helpers for the Linux `EFI_RANDOM_SEED_TABLE_GUID` handoff table.
 pub mod rng;
 /// Pure-safe overflow-checked buffer, page-rounding, alignment, and overlap helpers.

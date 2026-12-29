@@ -54,13 +54,12 @@ impl OwnedTimerEvent {
     /// and are never closed.
     pub fn wait_any(&self, events: &[Event]) -> uefi::Result<Option<usize>> {
         let mut all = Vec::with_capacity(events.len() + 1);
-        for event in events {
+        for event in events.iter().chain(core::iter::once(self.as_event())) {
             // SAFETY: `all` is local to this synchronous `wait_for_event` call; `uefi::Event`
             // has no `Drop` impl, and none of these clones are passed to `close_event`.
+            // Caller-supplied events and `self` stay borrowed and open throughout the wait.
             all.push(unsafe { event.unsafe_clone() });
         }
-        // SAFETY: Same as above; `self` stays borrowed and open throughout the wait.
-        all.push(unsafe { self.as_event().unsafe_clone() });
 
         let index = uefi::boot::wait_for_event(&all).discard_errdata()?;
         Ok((index != events.len()).then_some(index))

@@ -14,6 +14,9 @@ pub const PE_MACHINE_X86_64: u16 = 0x8664;
 /// The machine type of an aarch64 PE image.
 pub const PE_MACHINE_AARCH64: u16 = 0xaa64;
 
+/// The machine type of a riscv64 PE image.
+pub const PE_MACHINE_RISCV64: u16 = 0x5064;
+
 /// The most sections that are read from a PE image. A unified kernel image with many profiles
 /// has many more sections than the 96 that Windows allows, and the table is still small.
 const MAX_SECTIONS: usize = 1024;
@@ -222,5 +225,18 @@ mod tests {
         img[sec + 16..sec + 20].copy_from_slice(&16u32.to_le_bytes());
         img[sec + 20..sec + 24].copy_from_slice(&(u32::MAX - 4).to_le_bytes());
         assert!(read_pe(&mut img.as_slice(), &[".sbat"]).is_err());
+    }
+
+    #[test]
+    fn pe_reads_riscv64_machine_type() {
+        let mut img = vec![0u8; 0x100];
+        img[0..2].copy_from_slice(b"MZ");
+        img[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        img[0x80..0x84].copy_from_slice(b"PE\0\0");
+        img[0x84..0x86].copy_from_slice(&PE_MACHINE_RISCV64.to_le_bytes());
+        img[0x86..0x88].copy_from_slice(&0u16.to_le_bytes());
+        img[0x94..0x96].copy_from_slice(&0u16.to_le_bytes());
+        let parsed = read_pe(&mut img.as_slice(), &[]).unwrap();
+        assert_eq!(parsed.machine, PE_MACHINE_RISCV64);
     }
 }

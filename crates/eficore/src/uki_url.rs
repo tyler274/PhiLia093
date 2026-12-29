@@ -28,6 +28,9 @@ pub const PE_MACHINE_X86_64: u16 = 0x8664;
 /// PE/COFF machine constant for `aarch64`.
 pub const PE_MACHINE_AARCH64: u16 = 0xaa64;
 
+/// PE/COFF machine constant for `riscv64`.
+pub const PE_MACHINE_RISCV64: u16 = 0x5064;
+
 /// Supported URL transport scheme for `uki-url`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UkiScheme {
@@ -510,7 +513,10 @@ pub fn validate_uki_pe_header(bytes: &[u8]) -> Result<u16, UkiUrlError> {
         return Err(UkiUrlError::InvalidPeHeader);
     }
     let machine = u16::from_le_bytes([bytes[e_lfanew + 4], bytes[e_lfanew + 5]]);
-    if machine != PE_MACHINE_X86_64 && machine != PE_MACHINE_AARCH64 {
+    if machine != PE_MACHINE_X86_64
+        && machine != PE_MACHINE_AARCH64
+        && machine != PE_MACHINE_RISCV64
+    {
         return Err(UkiUrlError::InvalidPeHeader);
     }
     let opt_magic = u16::from_le_bytes([bytes[e_lfanew + 24], bytes[e_lfanew + 25]]);
@@ -749,6 +755,12 @@ mod tests {
         assert_eq!(session.ingest_response(&raw), Ok(pe.len()));
         assert_eq!(session.verify_payload().expect("verified"), pe.as_slice());
         assert_eq!(session.state(), UkiFetchState::Ready);
+    }
+
+    #[test]
+    fn accepts_riscv64_pe_header() {
+        let pe = sample_pe(PE_MACHINE_RISCV64);
+        assert_eq!(validate_pe_header(&pe), Ok(PE_MACHINE_RISCV64));
     }
 
     #[test]

@@ -25,23 +25,8 @@ const PCI_IO_PROTOCOL_GUID: Guid = uefi::guid!("4cf5b200-68b8-4ca5-9eec-b23e3f50
 /// Captures the approximate current stack pointer for memory-map exclusion.
 #[must_use]
 pub fn current_stack_ptr() -> u64 {
-    let sp: usize;
-    #[cfg(target_arch = "x86_64")]
-    // SAFETY: Reading RSP into a general-purpose register has no side effects.
-    unsafe {
-        core::arch::asm!("mov {}, rsp", out(reg) sp, options(nomem, nostack, preserves_flags));
-    }
-    #[cfg(target_arch = "aarch64")]
-    // SAFETY: Reading SP into a general-purpose register has no side effects.
-    unsafe {
-        core::arch::asm!("mov {}, sp", out(reg) sp, options(nomem, nostack, preserves_flags));
-    }
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    {
-        let local = 0u8;
-        sp = (&raw const local) as usize;
-    }
-    sp as u64
+    let local = 0u8;
+    (&raw const local) as usize as u64
 }
 
 /// Volatile [`MemoryBus`] strictly bound to a UEFI-allocated `EfiConventionalMemory` region.
@@ -107,6 +92,8 @@ impl MemoryBus for VolatileMemoryBus {
         unsafe {
             core::arch::asm!("dmb sy", options(nostack, preserves_flags));
         }
+        #[cfg(target_arch = "riscv64")]
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         val
     }
 }
@@ -122,7 +109,21 @@ pub fn probe_cpu() -> CpuDiag {
     {
         probe_cpu_aarch64()
     }
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    #[cfg(target_arch = "riscv64")]
+    {
+        CpuDiag {
+            arch: "riscv64",
+            vendor: String::from("riscv"),
+            brand: String::from("RISC-V 64 (RV64GC)"),
+            mca_status: "unsupported",
+            ..CpuDiag::default()
+        }
+    }
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "riscv64"
+    )))]
     {
         CpuDiag {
             arch: "unknown",

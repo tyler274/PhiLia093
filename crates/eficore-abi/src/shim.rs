@@ -20,7 +20,7 @@ struct ShimLockProtocol {
     /// efiapi calling convention. See https://github.com/rhboot/shim/blob/15.8/shim.h#L207-L212
     #[cfg(target_arch = "x86_64")]
     pub shim_verify: unsafe extern "sysv64" fn(buffer: *const c_void, buffer_size: u32) -> Status,
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
     pub shim_verify: unsafe extern "efiapi" fn(buffer: *const c_void, buffer_size: u32) -> Status,
     /// Unused function that is defined by the shim.
     _generate_header: *mut c_void,

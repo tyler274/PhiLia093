@@ -28,6 +28,9 @@ pub(crate) const PE_MACHINE: u16 = philia093_bls::PE_MACHINE_X86_64;
 /// The PE machine type of the images that can boot on this machine.
 #[cfg(target_arch = "aarch64")]
 pub(crate) const PE_MACHINE: u16 = philia093_bls::PE_MACHINE_AARCH64;
+/// The PE machine type of the images that can boot on this machine.
+#[cfg(target_arch = "riscv64")]
+pub(crate) const PE_MACHINE: u16 = philia093_bls::PE_MACHINE_RISCV64;
 
 pub(crate) mod uki;
 
@@ -37,6 +40,9 @@ const ARCHITECTURE: &str = "x64";
 /// The name of the architecture of this machine in BLS entries.
 #[cfg(target_arch = "aarch64")]
 const ARCHITECTURE: &str = "aa64";
+/// The name of the architecture of this machine in BLS entries.
+#[cfg(target_arch = "riscv64")]
+const ARCHITECTURE: &str = "riscv64";
 
 /// Whether the extended boot loader partition was added by a generator in strict mode, which
 /// does it once, so that more than one generator does not list its entries twice.

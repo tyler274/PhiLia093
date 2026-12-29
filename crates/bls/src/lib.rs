@@ -47,8 +47,8 @@ pub use ofw_dt::{
     parse_and_validate_mem_rsvmap, parse_boot_hartid, validate_initrd_range, validate_ofw_chosen,
 };
 pub use pe::{
-    MAX_SECTION_SIZE, PE_MACHINE_AARCH64, PE_MACHINE_X86_64, PeImage, PeSection, ReadAt, read_pe,
-    read_pe_with_limit, read_sections,
+    MAX_SECTION_SIZE, PE_MACHINE_AARCH64, PE_MACHINE_RISCV64, PE_MACHINE_X86_64, PeImage,
+    PeSection, ReadAt, read_pe, read_pe_with_limit, read_sections,
 };
 pub use sbat::{
     MAX_SBAT_BYTES, parse_sbat_entries, parse_sbat_policy, verify_pe_sbat,
