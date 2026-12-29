@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/tyler274/agent-skills",
-  "revision": "57bff809a5b6dfac8af284f793330e9733dd1726",
+  "revision": "fb3a66ce69add29b25ff56a3fd92ce648e3cc16d",
   "profiles": [
     "elyos-boot"
   ],
