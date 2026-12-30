@@ -1,8 +1,11 @@
 # Drop-in Proof Manifest Fragments (`formal/proof-manifest.d/`)
 
-To avoid parallel-PR merge conflicts in `formal/proof-manifest.toml`, new proof
-entries may be placed in standalone `*.toml` fragment files under this
-directory (for example, `formal/proof-manifest.d/dab-123-my-feature.toml`).
+All existing PhiLia093 Verus and Lean proofs have been colocated into their
+owning crates under `crates/<crate>/proofs/{verus,lean}/` with sibling
+`crates/<crate>/proofs/manifest.toml` manifests (DAB-3501).
+
+Legacy drop-in `*.toml` fragment files placed under this directory remain
+supported to avoid parallel-PR merge conflicts in `formal/proof-manifest.toml`.
 
 Each fragment contains one or more `[[entry]]` tables using the exact same
 schema as `formal/proof-manifest.toml`:

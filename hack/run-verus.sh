@@ -51,9 +51,18 @@ if command -v rustup >/dev/null 2>&1; then
   fi
 fi
 
-mapfile -t VERUS_FILES < <(find "${VERUS_DIR}" -maxdepth 2 -name '*.rs' | sort)
+mapfile -t VERUS_FILES < <(
+  {
+    if [[ -d "${VERUS_DIR}" ]]; then
+      find "${VERUS_DIR}" -maxdepth 2 -name '*.rs'
+    fi
+    if [[ -d "${ROOT_DIR}/crates" ]]; then
+      find "${ROOT_DIR}/crates" -path "${ROOT_DIR}/crates/xtask/*" -prune -o -path '*/proofs/verus/*.rs' -print
+    fi
+  } | sort -u
+)
 if [[ "${#VERUS_FILES[@]}" -eq 0 ]]; then
-  echo "run-verus.sh: no .rs files found under ${VERUS_DIR}" >&2
+  echo "run-verus.sh: no .rs proof files found under formal/verus/ or crates/*/proofs/verus/" >&2
   exit 1
 fi
 

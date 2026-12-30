@@ -1,0 +1,39 @@
+# Colocated proof-to-code manifest for crates/bls (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/philia093_boot_invariants.rs"
+targets = ["../src/lib.rs", "../../boot/src/lib.rs"]
+symbols = ["BootCounter", "is_bad"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/tuf_riscv_dt_invariants.rs"
+targets = ["../src/tuf_metadata.rs", "../src/ofw_dt.rs"]
+symbols = ["MAX_ENVELOPE_SIGS", "MAX_ROLE_KEYS"]
+binding = "model-bound"
+
+[[entry]]
+proof = "lean/BootOrder.lean"
+targets = ["../src/lib.rs"]
+symbols = ["ASCII_DIGITS", "BlsEntry"]
+binding = "extracted"
+
+[[entry]]
+proof = "verus/core_isolation_tuf_invariants.rs"
+targets = ["../src/core_isolation_runtime.rs", "../../eficore/src/philia.rs", "../../boot/src/lib.rs"]
+symbols = ["WatchdogPhase", "AtomicWatchdogLatch", "capabilities_from_probe", "verify_tuf_boot_target", "probe_core_isolation_capabilities", "arm_boot_watchdog", "disarm_boot_watchdog"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/riscv_ofw_release_invariants.rs"
+targets = ["../src/ofw_dt.rs", "../tests/m10f_integration.rs", "../../../scripts/stale-brand-allowlist.txt"]
+symbols = ["validate_ofw_chosen", "PhysRegion", "DEFAULT_MAX_HART_ID", "OfwDtError"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/w69f_philia_drtm_sbat_invariants.rs"
+targets = ["../src/drtm.rs", "../src/driver_blocklist.rs"]
+symbols = ["PciBmeScrubResult", "scrub_pci_bme_command", "DmaTableKind", "validate_dma_table_header", "should_allow_boot_after_dma_scrub", "SkinitPhase", "SkinitStateMachine", "verify_artifact_against_blocklist"]
+constants = { PCI_COMMAND_BME_BIT = 4, PCI_POISON_VENDOR_ID = 65535, PCI_POISON_COMMAND = 65535, MIN_DMA_TABLE_BYTES = 48, SKINIT_MAX_SLB_BYTES = 65536, SKINIT_SLB_ALIGNMENT = 65536, SKINIT_MAX_SLB_END_PHYS = 4294967296, PCR_DRTM_EVENT_LOG = 17 }
+binding = "model-bound"

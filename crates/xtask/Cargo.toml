@@ -1,0 +1,15 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+homepage = "https://github.com/tyler274/PhiLia093"
+repository = "https://github.com/tyler274/PhiLia093"
+publish = false
+description = "Pure-Rust workspace verification, proof-discovery, and hook installer for PhiLia093"
+
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }

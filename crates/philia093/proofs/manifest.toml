@@ -1,0 +1,34 @@
+# Colocated proof-to-code manifest for crates/philia093 (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/m51_2_philia_riscv64_handoff.rs"
+targets = ["../src/riscv64.rs"]
+symbols = ["select_riscv64_firmware_table", "Riscv64BootHandoff", "Riscv64MemRegion", "Riscv64HandoffError"]
+constants = { RISCV64_PE_MACHINE = 20580, RISCV64_PAGE_SIZE = 4096, RISCV64_HANDOFF_BINARY_LEN = 64, RISCV64_FLAGS_KNOWN_MASK = 15, RISCV64_MAX_MEM_REGIONS = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "lean/Riscv64Handoff.lean"
+targets = ["../src/riscv64.rs"]
+symbols = ["select_riscv64_firmware_table", "Riscv64DiscoveryMode", "Riscv64MemRegion"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/zfs_menu_eac_karl_invariants.rs"
+targets = ["../src/lib.rs", "../../zfs/src/rollback.rs", "../../menu-core/src/rollback.rs", "../../menu-core/src/eac_runtime.rs", "../../boot/src/generators/zfs_rollback.rs"]
+symbols = ["KARL_HANDOFF_OFFSET", "BootHandoffContract", "parse_rebuild_generation", "collect_rollback_envs", "RollbackSubmenuState", "AtomicRollbackSelection", "evaluate_eac_runtime", "verify_karl_handoff_slot", "entries_from_rollback_envs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/w78g_uefi_safe_buf_invariants.rs"
+targets = ["../src/safe_buf.rs", "../../eficore-abi/src/devicetree.rs", "../../eficore-abi/src/media_loader.rs"]
+symbols = ["BufferFillPlan", "checked_page_count", "checked_page_bytes", "plan_buffer_fill", "checked_subrange", "ranges_overlap", "is_aligned"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/w83e_fpga_handoff.rs"
+targets = ["../src/fpga_trust.rs"]
+symbols = ["FpgaTrustAnchorHandoff", "FpgaHandoffError", "validate", "can_accept_epoch", "advance_epoch", "verify_measured_digest"]
+constants = { FPGA_HANDOFF_BINARY_LEN = 128, FPGA_MAX_PCR_INDEX = 23, FPGA_FLAGS_KNOWN_MASK = 7 }
+binding = "model-bound"

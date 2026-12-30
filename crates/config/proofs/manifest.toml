@@ -1,0 +1,27 @@
+# Colocated proof-to-code manifest for crates/config (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/uki_url_chainload_policy_invariants.rs"
+targets = ["../src/actions/chainload.rs", "../../eficore/src/uki_url.rs", "../../eficore/src/dtbo.rs", "../../boot/src/actions/chainload.rs"]
+symbols = ["ChainloadConfiguration", "UkiFetchAttemptLatch", "chainload_uki_url_allowed", "chainload_dtbo_allowed", "resolve_chainload_fetch_policy", "apply_overlay"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/multiboot2_action_invariants.rs"
+targets = ["../src/actions/multiboot2.rs", "../../eficore-abi/src/multiboot2.rs", "../../boot/src/actions/multiboot2.rs"]
+symbols = ["Multiboot2Configuration", "Multiboot2HandoverLatch", "multiboot2_secure_boot_allowed", "exit_boot_services_and_jump", "multiboot2"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/linux_direct_action_invariants.rs"
+targets = ["../src/actions/linux_direct.rs", "../../eficore-abi/src/linux_direct.rs", "../../boot/src/actions/linux_direct.rs"]
+symbols = ["LinuxDirectConfiguration", "LinuxDirectHandoverLatch", "linux_direct_secure_boot_allowed", "validate_x86_handover", "validate_arm64_handover", "exit_boot_services_and_jump_x86", "exit_boot_services_and_jump_arm64", "linux_direct"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/w74c_config_bls_menu_invariants.rs"
+targets = ["../src/lib.rs", "../../parsing/src/lib.rs", "../../bls/src/loader_conf.rs", "../../menu-core/src/layout.rs", "../../eficore-abi/src/philia.rs"]
+symbols = ["validate_esp_config_bytes", "try_build_matrix", "try_stamp_values", "validate_bls_asset_path", "checked_scroll_window", "validate_phys_copy_range"]
+constants = { MAX_ESP_CONFIG_BYTES = 262144, MAX_CONFIG_ENTRIES = 256, MAX_CONFIG_TOML_DEPTH = 16, MAX_CONFIG_STRING_BYTES = 4096, MAX_MATRIX_COMBINATIONS = 4096, MAX_STAMP_OUTPUT_BYTES = 65536, MAX_BLS_PATH_BYTES = 1024, MAX_FRAMEBUFFER_DIM = 16384, MAX_MENU_ENTRIES = 65536 }
+binding = "model-bound"

@@ -1,0 +1,15 @@
+# Colocated proof-to-code manifest for crates/multiboot2 (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/multiboot2_invariants.rs"
+targets = ["../src/lib.rs"]
+symbols = ["align_up_8"]
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/loaders_segment_invariants.rs"
+targets = ["../src/segment.rs", "../../boot/src/linux_direct.rs", "../../config/src/generators/zfs_rollback.rs"]
+symbols = ["LoadSegment", "SegmentPlan", "stage_x86_bzimage_checked", "stage_arm64_image_checked", "ZfsRollbackConfiguration"]
+constants = { DEFAULT_ZFS_ROLLBACK_MAX_ENTRIES = 64, MAX_LOAD_SEGMENTS = 16, SEGMENT_PAGE_SIZE = 4096 }
+binding = "model-bound"

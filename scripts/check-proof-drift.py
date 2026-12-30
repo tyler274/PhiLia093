@@ -288,7 +288,13 @@ def discover_proof_files(repo_root: Path) -> list[str]:
     crates_dir = repo_root / "crates"
     if crates_dir.is_dir():
         for p in crates_dir.glob("*/verus/*.rs"):
-            if p.is_file():
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p.relative_to(repo_root).as_posix())
+        for p in crates_dir.glob("*/proofs/verus/*.rs"):
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p.relative_to(repo_root).as_posix())
+        for p in crates_dir.glob("*/proofs/lean/**/*.lean"):
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
                 found.add(p.relative_to(repo_root).as_posix())
     return sorted(found)
 
@@ -317,11 +323,21 @@ def discover_orphan_crates(repo_root: Path) -> list[str]:
     return sorted(orphans)
 
 
+def _resolve_relative_to_base(repo_root: Path, base_dir: Path, raw: str) -> str:
+    """Normalize a manifest path relative to ``base_dir`` into a repo-relative POSIX path."""
+    resolved = (base_dir / raw).resolve()
+    try:
+        return resolved.relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        return resolved.as_posix()
+
+
 def load_manifest_entries(
     manifest_path: Path,
     manifest_dir: Path | None = None,
+    repo_root: Path | None = None,
 ) -> tuple[dict[str, object], list[tuple[str, object]], list[str]]:
-    """Load ratchet table and combined ``[[entry]]`` list from manifest and drop-in dir."""
+    """Load ratchet table and combined ``[[entry]]`` list from manifest, drop-ins, and crate manifests."""
     errors: list[str] = []
     if not manifest_path.is_file():
         return ({}, [], [f"manifest missing: {manifest_path}"])
@@ -371,6 +387,49 @@ def load_manifest_entries(
             for entry in frag_entries:
                 combined.append((frag.name, entry))
 
+    if repo_root is not None:
+        crates_dir = repo_root / "crates"
+        if crates_dir.is_dir():
+            for cfrag in sorted(crates_dir.glob("*/proofs/manifest.toml")):
+                if not cfrag.is_file():
+                    continue
+                if cfrag.parts[len(crates_dir.parts)] == "xtask":
+                    continue
+                source_label = cfrag.relative_to(repo_root).as_posix()
+                try:
+                    cfrag_data = tomllib.loads(cfrag.read_text(encoding="utf-8"))
+                except tomllib.TOMLDecodeError as exc:
+                    errors.append(f"invalid TOML in crate manifest {source_label}: {exc}")
+                    continue
+                if "ratchet" in cfrag_data:
+                    errors.append(
+                        f"crate manifest {source_label} must not define [ratchet]"
+                    )
+                cfrag_entries = cfrag_data.get("entry", [])
+                if not isinstance(cfrag_entries, list):
+                    errors.append(
+                        f"crate manifest {source_label}: [[entry]] must be a list of tables"
+                    )
+                    continue
+                base_dir = cfrag.parent
+                for entry in cfrag_entries:
+                    if not isinstance(entry, dict):
+                        combined.append((source_label, entry))
+                        continue
+                    normalized = dict(entry)
+                    if isinstance(normalized.get("proof"), str) and normalized["proof"]:
+                        normalized["proof"] = _resolve_relative_to_base(
+                            repo_root, base_dir, normalized["proof"]
+                        )
+                    if isinstance(normalized.get("targets"), list) and all(
+                        isinstance(t, str) for t in normalized["targets"]
+                    ):
+                        normalized["targets"] = [
+                            _resolve_relative_to_base(repo_root, base_dir, t)
+                            for t in normalized["targets"]
+                        ]
+                    combined.append((source_label, normalized))
+
     return (ratchet, combined, errors)
 
 
@@ -391,7 +450,9 @@ def check_manifest(
         "dropin_fragments": 0,
     }
 
-    ratchet, entries, load_errors = load_manifest_entries(manifest_path, manifest_dir)
+    ratchet, entries, load_errors = load_manifest_entries(
+        manifest_path, manifest_dir, repo_root=repo_root
+    )
     errors.extend(load_errors)
     if not manifest_path.is_file():
         return (errors, stats)
