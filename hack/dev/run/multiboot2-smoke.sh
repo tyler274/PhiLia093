@@ -81,7 +81,7 @@ cleanup() {
 trap cleanup EXIT
 
 ESP_FAT="${WORKDIR}/esp.fat"
-truncate -s 32M "${ESP_FAT}"
+truncate -s 64M "${ESP_FAT}"
 mkfs.vfat -F 32 -n "MB2SMOKE" "${ESP_FAT}" >/dev/null
 mmd -i "${ESP_FAT}" ::/EFI ::/EFI/BOOT ::/boot
 
