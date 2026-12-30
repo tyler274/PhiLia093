@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/zfs (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/w70h_philia_zfs_perf_invariants.rs"
+targets = ["../src/lib.rs", "../src/rollback.rs"]
+symbols = ["MirrorVdev", "normalize_zfs_path", "join_zfs_path", "parse_rebuild_generation", "collect_rollback_envs"]
+constants = { MAX_ROLLBACK_ENVIRONMENTS = 64 }
+binding = "model-bound"

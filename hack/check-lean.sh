@@ -196,9 +196,18 @@ if [[ "${SELF_TEST}" -eq 1 ]]; then
   exit 0
 fi
 
-mapfile -t LEAN_FILES < <(find "${LEAN_DIR}" -maxdepth 2 -name '*.lean' | sort)
+mapfile -t LEAN_FILES < <(
+  {
+    if [[ -d "${LEAN_DIR}" ]]; then
+      find "${LEAN_DIR}" -maxdepth 2 -name '*.lean'
+    fi
+    if [[ -d "${ROOT_DIR}/crates" ]]; then
+      find "${ROOT_DIR}/crates" -path "${ROOT_DIR}/crates/xtask/*" -prune -o -path '*/proofs/lean/*.lean' -print
+    fi
+  } | sort -u
+)
 if [[ "${#LEAN_FILES[@]}" -eq 0 ]]; then
-  echo "check-lean.sh: no .lean files found under ${LEAN_DIR}" >&2
+  echo "check-lean.sh: no .lean files found under formal/lean/ or crates/*/proofs/lean/" >&2
   exit 1
 fi
 

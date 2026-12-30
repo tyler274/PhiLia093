@@ -222,10 +222,46 @@ def collect_tcb_metrics(repo_root: Path) -> dict[str, int | float]:
     return parse_tcb_summary(proc.stdout)
 
 
-def iter_rs_files(root: Path) -> list[Path]:
+def iter_rs_files(root: Path, exclude_xtask: bool = False) -> list[Path]:
     if not root.is_dir():
         return []
-    return sorted(p for p in root.rglob("*.rs") if p.is_file() and "target" not in p.parts)
+    out: list[Path] = []
+    for p in root.rglob("*.rs"):
+        if not p.is_file() or "target" in p.parts:
+            continue
+        if exclude_xtask and "xtask" in p.relative_to(root).parts[:1]:
+            continue
+        out.append(p)
+    return sorted(out)
+
+
+def iter_verus_files(repo_root: Path) -> list[Path]:
+    found: set[Path] = set()
+    legacy = repo_root / "formal" / "verus"
+    if legacy.is_dir():
+        for p in iter_rs_files(legacy):
+            found.add(p)
+    crates_dir = repo_root / "crates"
+    if crates_dir.is_dir():
+        for p in crates_dir.glob("*/proofs/verus/*.rs"):
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p)
+    return sorted(found)
+
+
+def iter_lean_files(repo_root: Path) -> list[Path]:
+    found: set[Path] = set()
+    legacy = repo_root / "formal" / "lean"
+    if legacy.is_dir():
+        for p in legacy.rglob("*.lean"):
+            if p.is_file():
+                found.add(p)
+    crates_dir = repo_root / "crates"
+    if crates_dir.is_dir():
+        for p in crates_dir.glob("*/proofs/lean/**/*.lean"):
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p)
+    return sorted(found)
 
 
 def collect_metrics(
@@ -234,8 +270,6 @@ def collect_metrics(
 ) -> dict[str, int | float]:
     """Collect all formal-verification, hygiene, and TCB metrics for ``repo_root``."""
     crates_dir = repo_root / "crates"
-    verus_dir = repo_root / "formal" / "verus"
-    lean_dir = repo_root / "formal" / "lean"
 
     kani_harnesses = 0
     kani_assumes = 0
@@ -243,7 +277,10 @@ def collect_metrics(
     loom_ungated_files = 0
     host_tests = 0
 
-    for path in iter_rs_files(crates_dir):
+    for path in iter_rs_files(crates_dir, exclude_xtask=True):
+        rel_parts = path.relative_to(crates_dir).parts
+        if len(rel_parts) >= 2 and rel_parts[1] == "proofs":
+            continue
         cleaned = strip_rust_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
         kani_harnesses += len(KANI_PROOF_RE.findall(cleaned))
         kani_assumes += len(KANI_ASSUME_RE.findall(cleaned))
@@ -254,18 +291,17 @@ def collect_metrics(
 
     verus_proof_fns = 0
     verus_escapes = 0
-    for path in iter_rs_files(verus_dir):
+    for path in iter_verus_files(repo_root):
         cleaned = strip_rust_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
         verus_proof_fns += len(VERUS_PROOF_FN_RE.findall(cleaned))
         verus_escapes += len(VERUS_ESCAPE_RE.findall(cleaned))
 
     lean_theorems = 0
     lean_escapes = 0
-    if lean_dir.is_dir():
-        for path in sorted(p for p in lean_dir.rglob("*.lean") if p.is_file()):
-            cleaned = strip_lean_comments(path.read_text(encoding="utf-8", errors="replace"))
-            lean_theorems += len(LEAN_THEOREM_RE.findall(cleaned))
-            lean_escapes += len(LEAN_ESCAPE_RE.findall(cleaned))
+    for path in iter_lean_files(repo_root):
+        cleaned = strip_lean_comments(path.read_text(encoding="utf-8", errors="replace"))
+        lean_theorems += len(LEAN_THEOREM_RE.findall(cleaned))
+        lean_escapes += len(LEAN_ESCAPE_RE.findall(cleaned))
 
     tcb = tcb_metrics if tcb_metrics is not None else collect_tcb_metrics(repo_root)
     return {

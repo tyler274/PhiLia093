@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/boot (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to this proofs/ directory.
+
+[[entry]]
+proof = "verus/firmware_resilience_invariants.rs"
+targets = ["../src/firmware_resilience.rs"]
+symbols = ["BootFaultKind", "BootMediaKind"]
+constants = { MAX_RETRY_BUDGET = 8 }
+binding = "model-bound"
+
+[[entry]]
+proof = "verus/linux_direct_boot_invariants.rs"
+targets = ["../src/linux_direct.rs"]
+symbols = ["ARM64_HEADER_LEN", "ARM64_IMAGE_MAGIC"]
+constants = { ARM64_LOAD_ALIGNMENT = 2097152, X86_SETUP_SECTOR_SIZE = 512 }
+binding = "model-bound"

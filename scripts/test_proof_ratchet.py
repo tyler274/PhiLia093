@@ -198,6 +198,32 @@ theorem demo_ok : True := by trivial
         self.assertEqual(len(MOD.HOST_TEST_RE.findall(cleaned)), 1)
         self.assertEqual(len(MOD.KANI_ASSUME_RE.findall(cleaned)), 1)
 
+    def test_colocated_proofs_counted_and_xtask_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._build_clean_repo(root)
+            write(
+                root,
+                "crates/demo/proofs/verus/coloc.rs",
+                "proof fn coloc_ok() {}\n",
+            )
+            write(
+                root,
+                "crates/demo/proofs/lean/Coloc.lean",
+                "theorem coloc_thm : True := trivial\n",
+            )
+            write(
+                root,
+                "crates/xtask/src/lib.rs",
+                "#[test]\nfn xtask_only() {}\nkani::assume(false);\n",
+            )
+            metrics = MOD.collect_metrics(root, tcb_metrics=FAKE_TCB)
+            self.assertEqual(metrics["verus_proof_fns"], 2)
+            self.assertEqual(metrics["lean_theorems"], 2)
+            self.assertEqual(metrics["kani_assumes"], 0)
+            self.assertEqual(metrics["verus_escapes"], 0)
+            self.assertEqual(metrics["lean_escapes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

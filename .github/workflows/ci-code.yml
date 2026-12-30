@@ -98,6 +98,33 @@ jobs:
     - name: cargo clippy
       run: cargo clippy --target "${TARGET_ARCH}-unknown-uefi"
 
+  xtask:
+    name: xtask
+    runs-on: ubuntu-latest
+    steps:
+    - name: harden runner
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: install rust toolchain with rustfmt and clippy
+      run: |
+        cargo version
+        rustup component add rustfmt clippy
+
+    - name: check, lint, test, and run xtask
+      run: |
+        cargo fmt --manifest-path crates/xtask/Cargo.toml -- --check
+        cargo clippy --manifest-path crates/xtask/Cargo.toml --all-targets -- -D warnings
+        cargo test --manifest-path crates/xtask/Cargo.toml
+        cargo run --manifest-path crates/xtask/Cargo.toml -- check
+        cargo run --manifest-path crates/xtask/Cargo.toml -- hooks install --dry-run
+
   proof-ratchet:
     name: proof-ratchet
     runs-on: ubuntu-latest
