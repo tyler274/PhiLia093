@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to the `PhiLia093` UEFI bootloader workspace and published
+crates are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Added pure-safe `#![no_std]` `#![forbid(unsafe_code)]` `riscv64` UEFI/OpenSBI
+  handoff contract (`PL093RV6`), memory-map normalization, `PE_MACHINE_RISCV64`
+  (`0x5064`), `riscv64` architecture arms, standalone Verus/Lean 4 proofs, and
+  Kani harnesses (`#64`, `DAB-3440`).
+
+### Changed
+
+- Synced `.agents/skills` to `fb3a66ce` (`#65`, `DAB-3447`).
+
+## [0.1.0-alpha.5] - 2026-12-27
+
+### Changed
+
+- Bumped workspace version to `0.1.0-alpha.5` (`#63`, `DAB-2091`).
+- Synced `.agents/skills` and added drift check CI (`#61`, `#62`, `DAB-1914`).
+
+## [0.1.0-alpha.4] - 2026-12-26
+
+### Added
+
+- Added FPGA bitstream trust-anchor and TPM2 handoff table (`#58`).
+- Added 40-char SHA-pinned unsafe ratchet workflow (`#57`, `DAB-1455`).
+- Extracted verified `safe_buf` helpers and documented unsafe ABI boundaries (`#55`).
+
+### Fixed
+
+- Replaced `fenix.fromToolchainFile` IFD with locked `rust-manifest` input (`#59`).
+- Resolved `DAB-1355` release blockers and aligned workspace to `0.1.0-alpha.4` (`#54`, `DAB-1405`).
+
+### Changed
+
+- Completed subcrate README documentation and synced stack matrix (`#56`, `DAB-1453`).
+- Added `.envrc` and `.direnv/` ignore rule (`#60`, `DAB-1637`).
+- Hardened config, parsing, BLS, menu, and `eficore-abi` bounds (`#53`, `DAB-1294`).
+- Updated `formal/proof-ratchet.json` to live main counts (`#52`, `DAB-1276`).
