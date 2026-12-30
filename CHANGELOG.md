@@ -14,10 +14,20 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   handoff contract (`PL093RV6`), memory-map normalization, `PE_MACHINE_RISCV64`
   (`0x5064`), `riscv64` architecture arms, standalone Verus/Lean 4 proofs, and
   Kani harnesses (`#64`, `DAB-3440`).
+- Added zero-dep `xtask` and colocated Verus/Lean 4 proofs under
+  `crates/**/proofs/` (`#68`).
 
 ### Changed
 
 - Synced `.agents/skills` to `fb3a66ce` (`#65`, `DAB-3447`).
+- Updated issue templates and bumped MB2 ESP image size to `64M` (`#67`,
+  `DAB-3498`).
+
+### Fixed
+
+- Updated `.github/workflows/{unsafe-ratchet,semver-check,release-publish}.yml`
+  manifest paths to `crates/formal/` after `elysian-realm`'s 10-domain split
+  (`#69`, `DAB-3498`).
 
 ## [0.1.0-alpha.5] - 2026-12-27
 
