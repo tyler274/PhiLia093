@@ -242,19 +242,35 @@ pub fn classify_acpi_dma_signature(hdr: &[u8]) -> u32 {
     }
 }
 
-/// Computes the IEEE 802.3 CRC-32 checksum (reflected polynomial `0xEDB8_8320`).
+const CRC32_NIBBLE_TABLE: [u32; 16] = [
+    0x0000_0000,
+    0x1db7_1064,
+    0x3b6e_20c8,
+    0x26d9_30ac,
+    0x76dc_4190,
+    0x6b6b_51f4,
+    0x4db2_6158,
+    0x5005_713c,
+    0xedb8_8320,
+    0xf00f_9344,
+    0xd6d6_a3e8,
+    0xcb61_b38c,
+    0x9b64_c2b0,
+    0x86d3_d2d4,
+    0xa00a_e278,
+    0xbdbd_f21c,
+];
+
+/// Computes the IEEE 802.3 CRC-32 checksum (reflected polynomial `0xEDB8_8320`)
+/// using a 16-entry nibble lookup table.
 #[must_use]
 pub const fn crc32_ieee(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     let mut i = 0;
     while i < bytes.len() {
-        crc ^= bytes[i] as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            let mask = 0u32.wrapping_sub(crc & 1);
-            crc = (crc >> 1) ^ (0xEDB8_8320u32 & mask);
-            bit += 1;
-        }
+        let b = bytes[i] as u32;
+        crc = CRC32_NIBBLE_TABLE[((crc ^ b) & 0x0f) as usize] ^ (crc >> 4);
+        crc = CRC32_NIBBLE_TABLE[((crc ^ (b >> 4)) & 0x0f) as usize] ^ (crc >> 4);
         i += 1;
     }
     !crc

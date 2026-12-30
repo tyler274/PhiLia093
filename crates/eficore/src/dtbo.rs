@@ -493,9 +493,10 @@ fn encode_node(
     pad4(struct_buf);
 
     for prop in &node.props {
-        let nameoff = intern_string(strings_buf, &prop.name);
+        let nameoff = intern_string(strings_buf, &prop.name)?;
+        let prop_len = u32::try_from(prop.value.len()).map_err(|_| DtboError::OutputTooLarge)?;
         struct_buf.extend_from_slice(&FDT_PROP.to_be_bytes());
-        struct_buf.extend_from_slice(&(prop.value.len() as u32).to_be_bytes());
+        struct_buf.extend_from_slice(&prop_len.to_be_bytes());
         struct_buf.extend_from_slice(&nameoff.to_be_bytes());
         struct_buf.extend_from_slice(&prop.value);
         pad4(struct_buf);
@@ -508,23 +509,23 @@ fn encode_node(
     Ok(())
 }
 
-fn intern_string(strings_buf: &mut Vec<u8>, s: &str) -> u32 {
+fn intern_string(strings_buf: &mut Vec<u8>, s: &str) -> Result<u32, DtboError> {
     let needle = s.as_bytes();
     let mut start = 0usize;
     while start < strings_buf.len() {
         if let Some(rel) = strings_buf[start..].iter().position(|&b| b == 0) {
             if &strings_buf[start..start + rel] == needle {
-                return start as u32;
+                return u32::try_from(start).map_err(|_| DtboError::OutputTooLarge);
             }
             start += rel + 1;
         } else {
             break;
         }
     }
-    let off = strings_buf.len() as u32;
+    let off = u32::try_from(strings_buf.len()).map_err(|_| DtboError::OutputTooLarge)?;
     strings_buf.extend_from_slice(needle);
     strings_buf.push(0);
-    off
+    Ok(off)
 }
 
 fn pad4(buf: &mut Vec<u8>) {
