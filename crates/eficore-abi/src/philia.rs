@@ -79,6 +79,11 @@ impl HandoffPage {
     pub fn addr(&self) -> usize {
         self.pages.as_ptr() as usize
     }
+
+    fn zeroize_and_fence(page: &mut [u8]) {
+        zeroize_slice(page);
+        compiler_fence(Ordering::SeqCst);
+    }
 }
 
 impl Drop for HandoffPage {
@@ -93,8 +98,7 @@ impl Drop for HandoffPage {
             if self.installed {
                 let _ = uefi::boot::install_configuration_table(self.guid, self.original);
             }
-            zeroize_slice(slice::from_raw_parts_mut(self.pages.as_ptr(), PAGE_SIZE));
-            compiler_fence(Ordering::SeqCst);
+            Self::zeroize_and_fence(slice::from_raw_parts_mut(self.pages.as_ptr(), PAGE_SIZE));
             let _ = uefi::boot::free_pages(self.pages, 1);
         }
     }
