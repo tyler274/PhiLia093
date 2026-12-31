@@ -227,7 +227,7 @@ mod uefi_impl {
     pub const LINUX_EFI_RANDOM_SEED_TABLE_GUID: Guid =
         Guid::from_bytes(LINUX_EFI_RANDOM_SEED_TABLE_GUID_BYTES);
 
-    /// Owned `ACPI_RECLAIM` random seed configuration table entry (restored and freed on `Drop`).
+    /// Owned `ACPI_RECLAIM` random seed configuration table entry (restored, zeroized, and freed on `Drop`).
     pub struct InstalledRandomSeed {
         _page: eficore_abi::philia::HandoffPage,
         seed_bytes: usize,

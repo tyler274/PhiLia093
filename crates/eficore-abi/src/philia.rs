@@ -2,6 +2,9 @@
 
 use core::ffi::c_void;
 use core::ptr::{self, NonNull};
+use core::slice;
+use core::sync::atomic::{Ordering, compiler_fence};
+use philia093::rng::zeroize_slice;
 use uefi::boot::{AllocateType, MemoryType, PAGE_SIZE};
 use uefi_raw::Guid;
 
@@ -31,7 +34,8 @@ pub fn copy_phys_bytes(addr: usize, dst: &mut [u8]) {
     unsafe { ptr::copy_nonoverlapping(addr as *const u8, dst.as_mut_ptr(), dst.len()) };
 }
 
-/// Owned `ACPI_RECLAIM` configuration-table entry that restores the prior entry on `Drop`.
+/// Owned `ACPI_RECLAIM` configuration-table entry that restores the prior entry,
+/// zeroizes the page, and frees it on `Drop`.
 pub struct HandoffPage {
     guid: &'static Guid,
     pages: NonNull<u8>,
@@ -79,12 +83,18 @@ impl HandoffPage {
 
 impl Drop for HandoffPage {
     fn drop(&mut self) {
-        // SAFETY: Restores the saved prior entry (or removes it if null) before
-        // freeing the single page allocated by `HandoffPage::install`.
+        // SAFETY: Restores the saved prior entry (or removes it if null) first
+        // so no observer reads a zeroed live table. `self.pages` is an
+        // exclusively owned, page-aligned, initialized `PAGE_SIZE`-byte
+        // allocation from `HandoffPage::install`; zeroize it before freeing so
+        // callers such as `InstalledRandomSeed` never leave secrets in freed
+        // `ACPI_RECLAIM` memory.
         unsafe {
             if self.installed {
                 let _ = uefi::boot::install_configuration_table(self.guid, self.original);
             }
+            zeroize_slice(slice::from_raw_parts_mut(self.pages.as_ptr(), PAGE_SIZE));
+            compiler_fence(Ordering::SeqCst);
             let _ = uefi::boot::free_pages(self.pages, 1);
         }
     }
