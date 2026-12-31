@@ -177,7 +177,7 @@ pub fn log_installed_handoff_report() {
     }
 }
 
-/// Installed PhiLia093 `ACPI_RECLAIM` EFI Configuration Table entry (restored on `Drop`).
+/// Installed PhiLia093 `ACPI_RECLAIM` EFI Configuration Table entry (restored, zeroized, and freed on `Drop`).
 pub struct InstalledPhiliaHandoff {
     page: eficore_abi::philia::HandoffPage,
     crc32: u32,
