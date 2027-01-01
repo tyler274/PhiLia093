@@ -66,10 +66,18 @@ pub fn encode_linux_efi_random_seed(
     Some(total_len)
 }
 
-/// Overwrites `buf` with zeroes and applies a compiler optimization barrier.
+/// Overwrites `buf` with zeroes, applies a `black_box` barrier, and emits a
+/// `SeqCst` compiler fence.
+///
+/// Uses safe `fill(0)` rather than `unsafe` `core::ptr::write_volatile` so
+/// `philia093` keeps `#![forbid(unsafe_code)]` (`require_forbid: true` in the
+/// monotonic unsafe-code ratchet). Note that callers requiring LTO-proof
+/// volatile erasure must perform `write_volatile` in an audited unsafe crate
+/// outside `philia093`.
 pub fn zeroize_slice(buf: &mut [u8]) {
     buf.fill(0);
     let _ = core::hint::black_box(buf);
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
 
 #[cfg(test)]

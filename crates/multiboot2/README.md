@@ -26,4 +26,4 @@ cargo check -p philia093-multiboot2 --target aarch64-unknown-uefi
 ## Links and License
 
 - Repository: https://github.com/tyler274/PhiLia093
-- License: MIT OR Apache-2.0.
+- License: [Apache-2.0](../../LICENSE).
