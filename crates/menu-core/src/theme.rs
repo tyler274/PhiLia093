@@ -23,10 +23,13 @@ impl Rgb {
     }
 
     /// Linearly interpolates between `self` and `other` at `step / steps`.
+    ///
+    /// Uses `i128` intermediates so extreme `step` / `steps` values (including
+    /// `steps > i64::MAX`) never wrap negative or overflow.
     #[must_use]
     pub const fn lerp(self, other: Self, step: usize, steps: usize) -> Self {
-        let denom = if steps == 0 { 1 } else { steps } as i64;
-        let clamped = if step > steps { steps } else { step } as i64;
+        let denom = if steps == 0 { 1 } else { steps } as i128;
+        let clamped = if step > steps { steps } else { step } as i128;
         Self {
             r: lerp_channel(self.r, other.r, clamped, denom),
             g: lerp_channel(self.g, other.g, clamped, denom),
@@ -35,8 +38,8 @@ impl Rgb {
     }
 }
 
-const fn lerp_channel(a: u8, b: u8, clamped: i64, denom: i64) -> u8 {
-    let v = a as i64 + (b as i64 - a as i64) * clamped / denom;
+const fn lerp_channel(a: u8, b: u8, clamped: i128, denom: i128) -> u8 {
+    let v = a as i128 + (b as i128 - a as i128) * clamped / denom;
     if v < 0 {
         0
     } else if v > 255 {
@@ -346,4 +349,27 @@ pub const fn contrast_ratio_x100(fg: Rgb, bg: Rgb) -> u32 {
     let l2 = relative_luminance_x10000(bg);
     let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
     ((hi + 500) * 100) / (lo + 500)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rgb_lerp_overflow_free_across_extreme_steps() {
+        let a = Rgb::new(0, 40, 255);
+        let b = Rgb::new(255, 200, 0);
+        assert_eq!(a.lerp(b, 0, 0), a);
+        assert_eq!(a.lerp(b, 5, 0), a);
+        assert_eq!(a.lerp(b, 0, 100), a);
+        assert_eq!(a.lerp(b, 100, 100), b);
+        assert_eq!(a.lerp(b, 200, 100), b);
+        let big = (i64::MAX as usize) / 10;
+        assert_eq!(a.lerp(b, big, big), b);
+        assert_eq!(a.lerp(b, usize::MAX, usize::MAX), b);
+        let half = a.lerp(b, usize::MAX / 2, usize::MAX);
+        assert!((127..=128).contains(&half.r));
+        assert!((119..=121).contains(&half.g));
+        assert!((127..=128).contains(&half.b));
+    }
 }

@@ -49,7 +49,7 @@ impl Framebuffer {
     pub fn fill_rect(&mut self, x: usize, y: usize, width: usize, height: usize, color: BltPixel) {
         let end_x = x.saturating_add(width).min(self.width);
         let end_y = y.saturating_add(height).min(self.height);
-        if x >= end_x {
+        if x >= end_x || y >= end_y {
             return;
         }
         for row in y..end_y {
@@ -71,9 +71,21 @@ impl Framebuffer {
         self.pixels.get_mut(index)
     }
 
-    /// Replace the pixels of the framebuffer with those of `other`, which must be the same size.
+    /// Replace the pixels of the framebuffer with those of `other`, which must the same size.
     pub fn copy_from(&mut self, other: &Framebuffer) {
         self.pixels.copy_from_slice(&other.pixels);
+    }
+
+    /// Checked variant of [`Framebuffer::copy_from`] returning an error on mismatched dimensions.
+    pub fn try_copy_from(&mut self, other: &Framebuffer) -> Result<()> {
+        if self.width != other.width
+            || self.height != other.height
+            || self.pixels.len() != other.pixels.len()
+        {
+            bail!("framebuffer sizes differ");
+        }
+        self.pixels.copy_from_slice(&other.pixels);
+        Ok(())
     }
 
     /// Blit the framebuffer to the specified `gop` [GraphicsOutput].
@@ -94,6 +106,9 @@ impl Framebuffer {
     pub fn blit_changes(&self, previous: &Framebuffer, gop: &mut GraphicsOutput) -> Result<()> {
         if self.width != previous.width || self.height != previous.height {
             bail!("framebuffer sizes differ");
+        }
+        if self.width == 0 || self.height == 0 {
+            return Ok(());
         }
 
         // The top, bottom, left and right of the changed rows that haven't been blitted yet.
@@ -134,6 +149,9 @@ impl Framebuffer {
         gop: &mut GraphicsOutput,
         (top, bottom, left, right): (usize, usize, usize, usize),
     ) -> Result<()> {
+        if left >= right || top >= bottom || right > self.width || bottom > self.height {
+            bail!("framebuffer blit region out of bounds");
+        }
         gop.blt(BltOp::BufferToVideo {
             buffer: &self.pixels,
             src: BltRegion::SubRectangle {

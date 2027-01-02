@@ -235,11 +235,17 @@ impl Mouse {
             let mode = *pointer.mode();
             if let Some(state) = pointer.read_state().context("unable to read pointer")? {
                 let step = |movement: i32, resolution: u64| {
-                    movement as i64 * PIXELS_PER_MILLIMETER / resolution.max(1) as i64
+                    (movement as i128) * (PIXELS_PER_MILLIMETER as i128)
+                        / (resolution.max(1) as i128)
                 };
-                let x = cursor.0 as i64 + step(state.relative_movement_x, mode.resolution_x);
-                let y = cursor.1 as i64 + step(state.relative_movement_y, mode.resolution_y);
-                *cursor = (x.clamp(0, max.0) as usize, y.clamp(0, max.1) as usize);
+                let x = (cursor.0 as i128)
+                    .saturating_add(step(state.relative_movement_x, mode.resolution_x));
+                let y = (cursor.1 as i128)
+                    .saturating_add(step(state.relative_movement_y, mode.resolution_y));
+                *cursor = (
+                    x.clamp(0, max.0 as i128) as usize,
+                    y.clamp(0, max.1 as i128) as usize,
+                );
                 button = Some(state.left_button.into());
             }
         }
@@ -248,9 +254,9 @@ impl Mouse {
             let mode = *pointer.mode();
             if let Some(state) = pointer.read_state().context("unable to read pointer")? {
                 let scale = |value: u64, min: u64, device_max: u64, bound: i64| {
-                    let span = device_max.saturating_sub(min).max(1) as i128;
-                    (value.saturating_sub(min) as i128 * bound as i128 / span).min(bound as i128)
-                        as usize
+                    let span = device_max.saturating_sub(min).max(1) as u128;
+                    let max_out = bound.max(0) as u128;
+                    ((value.saturating_sub(min) as u128) * max_out / span).min(max_out) as usize
                 };
                 *cursor = (
                     scale(
@@ -339,7 +345,7 @@ impl Screen {
             ) else {
                 continue;
             };
-            let layout = LayoutMetrics::compute(LayoutRequest {
+            let Some(layout) = LayoutMetrics::try_compute(LayoutRequest {
                 screen: (width, height),
                 entry_count: entries.len(),
                 longest_title_chars: longest,
@@ -349,7 +355,9 @@ impl Screen {
                 animate_logo: enable_animation,
                 scale_mode,
                 extra_footer_rows,
-            });
+            }) else {
+                continue;
+            };
             render_base(&mut base, &layout, &palette, &theme.title, high_contrast);
             screens.push(Self {
                 gop,
@@ -375,7 +383,9 @@ impl Screen {
 
     fn locate(&self, position: (usize, usize), from: (usize, usize)) -> (usize, usize) {
         let scale = |value: usize, to: usize, from: usize| {
-            (value * to / from.max(1)).min(to.saturating_sub(1))
+            let max_out = to.saturating_sub(1) as u128;
+            ((value as u128).saturating_mul(to as u128) / (from.max(1) as u128)).min(max_out)
+                as usize
         };
         (
             scale(position.0, self.fb.width(), from.0),
@@ -453,9 +463,14 @@ fn draw_rounded(
         let inset = if edge >= radius {
             0
         } else {
-            let rise = radius - edge;
+            let rise = (radius - edge) as u128;
+            let r = radius as u128;
+            let r2 = r * r;
             (0..radius)
-                .find(|inset| (radius - inset).pow(2) + rise.pow(2) <= radius.pow(2))
+                .find(|inset| {
+                    let dx = r - (*inset as u128);
+                    dx * dx + rise * rise <= r2
+                })
                 .unwrap_or(radius)
         };
         fb.fill_rect(
@@ -646,15 +661,22 @@ fn draw_scrollbar(
         .visible
         .saturating_mul(layout.height + layout.gap)
         .saturating_sub(layout.gap);
-    let x = layout.x + layout.width + layout.cell / 2 - layout.scale;
+    let x = layout
+        .x
+        .saturating_add(layout.width)
+        .saturating_add(layout.cell / 2)
+        .saturating_sub(layout.scale);
     let width = layout.scale * 2;
     fb.fill_rect(x, layout.y, width, height, to_blt(palette.panel_edge));
 
-    let thumb = (height * layout.visible / total)
-        .max(layout.cell)
-        .min(height);
+    let thumb = ((height as u128).saturating_mul(layout.visible as u128) / (total as u128))
+        .max(layout.cell as u128)
+        .min(height as u128) as usize;
     let travel = total.saturating_sub(layout.visible).max(1);
-    let y = layout.y + (height.saturating_sub(thumb)) * offset.min(travel) / travel;
+    let y = layout.y.saturating_add(
+        ((height.saturating_sub(thumb) as u128).saturating_mul(offset.min(travel) as u128)
+            / (travel as u128)) as usize,
+    );
     draw_rounded(fb, x, y, width, thumb, width / 2, to_blt(palette.accent));
 }
 
@@ -1172,7 +1194,7 @@ fn run(
                 vis_len,
             );
             let cursor_pos = cursor.map(|position| screen.locate(position, bounds));
-            screen.fb.copy_from(&screen.base);
+            screen.fb.try_copy_from(&screen.base)?;
             render_frame(
                 &mut screen.fb,
                 &screen.layout,
