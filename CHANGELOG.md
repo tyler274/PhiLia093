@@ -8,6 +8,24 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
+### Added
+
+- Added pure-safe `#![no_std]` `#![forbid(unsafe_code)]` zero-dependency
+  `philia093::tpm2_zfs_unseal` module modeling the TPM 2.0 PCR `0..=7`
+  `TPM2_PolicyPCR` ZFS root-pool key-unseal gate aligned with `DAB-169`,
+  including constant-time SHA-256 digest comparison, `SecureBootMode`
+  enforcement when PCR 7 is bound, `EFI_TCG2_BOOT_HASH_ALG_SHA256` bank
+  verification, unit tests, and 3 zero-`kani::assume` Kani harnesses
+  (`DAB-3498`, `DAB-3764`).
+
+### Changed
+
+- Bumped workspace and published crates (`philia093`, `philia`, `demiurge`)
+  from `1.1.0` to `1.2.0` per post-`1.0.0` SemVer policy (`DAB-3498`,
+  `DAB-3764`).
+
 ## [1.1.0] - 2027-01-02
 
 ### Added

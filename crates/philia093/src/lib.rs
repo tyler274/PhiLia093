@@ -35,12 +35,14 @@ pub mod riscv64;
 pub mod rng;
 /// Pure-safe overflow-checked buffer, page-rounding, alignment, and overlap helpers.
 pub mod safe_buf;
+/// Pure TPM 2.0 PCR `0..=7` measured-boot ZFS key-unseal policy contract.
+pub mod tpm2_zfs_unseal;
 
 /// Canonical bootloader display name.
 pub const PHILIA_BOOT_NAME: &str = "PhiLia093";
 
 /// Current crate release version.
-pub const PHILIA_VERSION: PhiliaVersion = PhiliaVersion::new(1, 1, 0, None);
+pub const PHILIA_VERSION: PhiliaVersion = PhiliaVersion::new(1, 2, 0, None);
 
 /// Magic identifier tagging a serialized [`BootHandoffContract`] header (`"PL093HND"`).
 pub const PHILIA_HANDOFF_MAGIC: [u8; 8] = *b"PL093HND";
@@ -969,7 +971,7 @@ mod tests {
     #[test]
     fn version_display_and_semver_ordering() {
         assert_eq!(PHILIA_BOOT_NAME, "PhiLia093");
-        assert_eq!(PHILIA_VERSION.to_string(), "1.1.0");
+        assert_eq!(PHILIA_VERSION.to_string(), "1.2.0");
         assert!(!PHILIA_VERSION.is_prerelease());
 
         let alpha1 = PhiliaVersion::new(0, 1, 0, Some("alpha.1"));
