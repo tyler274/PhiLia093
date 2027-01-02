@@ -35,18 +35,39 @@ pub struct BootCounterTarget {
 }
 
 impl BootCounterTarget {
+    /// Returns `true` when this entry has no remaining boot attempts.
+    #[inline]
+    #[must_use]
+    pub const fn is_exhausted(&self) -> bool {
+        self.counter.tries_left == 0
+    }
+
+    /// Computes the renamed file name after consuming one boot attempt.
+    #[must_use]
+    pub fn next_file_name(&self) -> String {
+        format!(
+            "{}{}",
+            self.counter.decremented().render(&self.id),
+            self.extension
+        )
+    }
+
     /// Consumes one try by renaming the entry file, such as `foo+3.conf` to `foo+2-1.conf`.
     /// The file is renamed in place without copying it, as unified kernel images are large and
     /// a copy interrupted by a crash would leave a truncated image behind.
     /// Returns the path of the renamed file.
     pub fn consume(&self) -> Result<PathBuf> {
-        let new_name = format!(
-            "{}{}",
-            self.counter.decremented().render(&self.id),
-            self.extension
-        );
+        if self.id.is_empty() || self.file_name.is_empty() {
+            bail!("boot counter entry has empty id or file name");
+        }
+        let new_name = self.next_file_name();
         let new_name_16 =
             CString16::try_from(new_name.as_str()).context("invalid new entry file name")?;
+        if new_name == self.file_name {
+            let mut unchanged = self.directory.clone();
+            unchanged.push(PathBuf::from(new_name_16));
+            return Ok(unchanged);
+        }
 
         let mut fs = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(self.filesystem)
             .context("unable to open the entry filesystem")?;
@@ -77,8 +98,15 @@ impl BootCounterTarget {
             bail!("the entry file is read-only");
         }
         // The info is a fixed header followed by the null-terminated UCS-2 name.
-        let size =
-            FILE_INFO_HEADER_SIZE + 2 * (new_name.len() + 1) + <FileInfo as Align>::alignment();
+        let name_bytes = new_name
+            .len()
+            .checked_add(1)
+            .and_then(|units| units.checked_mul(2))
+            .ok_or_else(|| anyhow!("new entry file name length overflows buffer size"))?;
+        let size = FILE_INFO_HEADER_SIZE
+            .checked_add(name_bytes)
+            .and_then(|total| total.checked_add(<FileInfo as Align>::alignment()))
+            .ok_or_else(|| anyhow!("entry file info buffer size overflow"))?;
         let mut storage = AlignedBuffer::from_size_align(size, <FileInfo as Align>::alignment())
             .context("unable to allocate the entry file info")?;
         let renamed = FileInfo::new(
