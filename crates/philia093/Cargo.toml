@@ -1,6 +1,6 @@
 [package]
 name = "philia093"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "PhiLia093 UEFI bootloader: secure boot, Boot-on-ZFS, and core isolation"
