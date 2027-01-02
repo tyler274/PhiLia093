@@ -280,9 +280,291 @@ pub const fn decide_recovery_action(
     }
 }
 
+/// Canonical filename of the primary x86_64 kernel image on the ESP.
+pub const PRIMARY_KERNEL_FILENAME: &str = "elysia-x86_64.efi";
+
+/// Canonical filename of the previous/fallback x86_64 kernel image on the ESP.
+pub const FALLBACK_KERNEL_FILENAME: &str = "elysia-x86_64-prev.efi";
+
+/// COFF machine type for x86_64 PE32+ images.
+pub const PE_MACHINE_X86_64: u16 = 0x8664;
+
+/// Optional-header magic identifying a PE32+ (64-bit) image.
+pub const PE32_PLUS_MAGIC: u16 = 0x020b;
+
+const DOS_HEADER_MIN_LEN: usize = 0x40;
+const PE_OFFSET_FIELD: usize = 0x3c;
+const COFF_HEADER_LEN: usize = 24;
+const PE_OPTIONAL_MAGIC_MIN_LEN: usize = 2;
+const PE_SECTION_ENTRY_LEN: usize = 40;
+
+/// Failure reason reported by [`validate_slot_pe_header`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotValidationError {
+    /// Image bytes are shorter than required DOS, COFF, optional, or section headers.
+    TruncatedHeader,
+    /// Image does not begin with the DOS `MZ` signature.
+    BadMzSignature,
+    /// DOS `e_lfanew` offset overlaps the DOS header or overflows.
+    InvalidPeOffset,
+    /// Image does not carry the `PE\0\0` signature at `e_lfanew`.
+    BadPeSignature,
+    /// COFF machine field does not match the expected architecture.
+    WrongMachine,
+    /// Optional header is too small or is not PE32+ (`0x020b`).
+    BadOptionalMagic,
+    /// Optional header or section table bounds overflow `usize`.
+    CorruptSectionTable,
+}
+
+/// Validates that `bytes` carries a bounds-checked PE32+ header matching `expected_machine`.
+///
+/// Rejects empty, truncated, overlapping, overflowing, wrong-magic, and wrong-architecture
+/// images without allocation or panicking.
+pub fn validate_slot_pe_header(
+    bytes: &[u8],
+    expected_machine: u16,
+) -> Result<(), SlotValidationError> {
+    if bytes.len() < DOS_HEADER_MIN_LEN {
+        return Err(SlotValidationError::TruncatedHeader);
+    }
+    if bytes[0] != b'M' || bytes[1] != b'Z' {
+        return Err(SlotValidationError::BadMzSignature);
+    }
+    let e_lfanew_raw = u32::from_le_bytes([
+        bytes[PE_OFFSET_FIELD],
+        bytes[PE_OFFSET_FIELD + 1],
+        bytes[PE_OFFSET_FIELD + 2],
+        bytes[PE_OFFSET_FIELD + 3],
+    ]);
+    let Ok(pe_offset) = usize::try_from(e_lfanew_raw) else {
+        return Err(SlotValidationError::InvalidPeOffset);
+    };
+    if pe_offset < DOS_HEADER_MIN_LEN {
+        return Err(SlotValidationError::InvalidPeOffset);
+    }
+    let Some(coff_end) = pe_offset.checked_add(COFF_HEADER_LEN) else {
+        return Err(SlotValidationError::InvalidPeOffset);
+    };
+    if coff_end > bytes.len() {
+        return Err(SlotValidationError::TruncatedHeader);
+    }
+    if &bytes[pe_offset..pe_offset + 4] != b"PE\0\0" {
+        return Err(SlotValidationError::BadPeSignature);
+    }
+    let machine = u16::from_le_bytes([bytes[pe_offset + 4], bytes[pe_offset + 5]]);
+    if machine != expected_machine {
+        return Err(SlotValidationError::WrongMachine);
+    }
+    let section_count = usize::from(u16::from_le_bytes([
+        bytes[pe_offset + 6],
+        bytes[pe_offset + 7],
+    ]));
+    let opt_hdr_size = usize::from(u16::from_le_bytes([
+        bytes[pe_offset + 20],
+        bytes[pe_offset + 21],
+    ]));
+    if opt_hdr_size < PE_OPTIONAL_MAGIC_MIN_LEN {
+        return Err(SlotValidationError::BadOptionalMagic);
+    }
+    let Some(opt_end) = coff_end.checked_add(opt_hdr_size) else {
+        return Err(SlotValidationError::CorruptSectionTable);
+    };
+    if opt_end > bytes.len() {
+        return Err(SlotValidationError::TruncatedHeader);
+    }
+    let opt_magic = u16::from_le_bytes([bytes[coff_end], bytes[coff_end + 1]]);
+    if opt_magic != PE32_PLUS_MAGIC {
+        return Err(SlotValidationError::BadOptionalMagic);
+    }
+    let Some(section_table_len) = section_count.checked_mul(PE_SECTION_ENTRY_LEN) else {
+        return Err(SlotValidationError::CorruptSectionTable);
+    };
+    let Some(section_table_end) = opt_end.checked_add(section_table_len) else {
+        return Err(SlotValidationError::CorruptSectionTable);
+    };
+    if section_table_end > bytes.len() {
+        return Err(SlotValidationError::TruncatedHeader);
+    }
+    Ok(())
+}
+
+/// Slot identifier in the A/B dual-slot kernel fallback layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbSlot {
+    /// Active primary kernel slot (`elysia-x86_64.efi`).
+    Primary,
+    /// Previous known-good fallback kernel slot (`elysia-x86_64-prev.efi`).
+    Fallback,
+}
+
+impl AbSlot {
+    /// Returns the canonical ESP kernel filename for this slot.
+    #[inline]
+    #[must_use]
+    pub const fn filename(self) -> &'static str {
+        match self {
+            Self::Primary => PRIMARY_KERNEL_FILENAME,
+            Self::Fallback => FALLBACK_KERNEL_FILENAME,
+        }
+    }
+}
+
+/// Observed health and boot-counter state for one A/B kernel slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AbSlotStatus {
+    /// Whether the slot image exists and could be read from the ESP.
+    pub present: bool,
+    /// Whether the slot image passed PE32+/MZ header validation.
+    pub pe_valid: bool,
+    /// Remaining boot attempts before the slot is considered exhausted.
+    pub tries_left: u32,
+    /// Whether the slot's boot counter metadata was malformed or unreadable.
+    pub counter_corrupt: bool,
+}
+
+impl AbSlotStatus {
+    /// Returns `true` if the slot is present, PE-valid, and has a valid non-zero try budget.
+    #[inline]
+    #[must_use]
+    pub const fn is_bootable(self) -> bool {
+        self.present && self.pe_valid && !self.counter_corrupt && self.tries_left > 0
+    }
+}
+
+/// Deterministic reason why primary was bypassed in favor of the fallback slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FallbackReason {
+    /// Primary kernel image is missing or unreadable.
+    PrimaryMissing,
+    /// Primary kernel image failed PE32+/MZ validation.
+    PrimaryInvalidPe,
+    /// Primary slot boot counter metadata is corrupt.
+    PrimaryCounterCorrupt,
+    /// Primary slot exhausted its boot-try budget.
+    PrimaryTriesExhausted,
+}
+
+/// Fail-closed error returned when neither A/B kernel slot is bootable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbSlotFailure {
+    /// Neither primary nor fallback passed presence, PE32+/MZ, and boot-counter checks.
+    NoBootableSlot,
+}
+
+/// Deterministic outcome produced by [`select_ab_kernel_slot`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbSlotDecision {
+    /// Boot the primary kernel slot (`elysia-x86_64.efi`).
+    BootPrimary,
+    /// Fall back to the previous kernel slot (`elysia-x86_64-prev.efi`).
+    BootFallback(FallbackReason),
+}
+
+impl AbSlotDecision {
+    /// Returns the selected [`AbSlot`].
+    #[inline]
+    #[must_use]
+    pub const fn slot(self) -> AbSlot {
+        match self {
+            Self::BootPrimary => AbSlot::Primary,
+            Self::BootFallback(_) => AbSlot::Fallback,
+        }
+    }
+
+    /// Returns the canonical ESP kernel filename for this decision.
+    #[inline]
+    #[must_use]
+    pub const fn filename(self) -> &'static str {
+        self.slot().filename()
+    }
+
+    /// Returns `true` when fallback slot was chosen over primary.
+    #[inline]
+    #[must_use]
+    pub const fn is_fallback(self) -> bool {
+        matches!(self, Self::BootFallback(_))
+    }
+}
+
+/// Selects between primary (`elysia-x86_64.efi`) and fallback (`elysia-x86_64-prev.efi`).
+///
+/// Fails over deterministically when primary is missing, fails PE32+/MZ validation, has a
+/// corrupt boot counter, or exhausts its boot-try budget. Returns
+/// [`AbSlotFailure::NoBootableSlot`] if neither slot is eligible so the caller enters
+/// recovery instead of reboot-looping.
+#[inline]
+#[must_use]
+pub const fn select_ab_kernel_slot(
+    primary: AbSlotStatus,
+    fallback: AbSlotStatus,
+) -> Result<AbSlotDecision, AbSlotFailure> {
+    let primary_fault = if !primary.present {
+        Some(FallbackReason::PrimaryMissing)
+    } else if !primary.pe_valid {
+        Some(FallbackReason::PrimaryInvalidPe)
+    } else if primary.counter_corrupt {
+        Some(FallbackReason::PrimaryCounterCorrupt)
+    } else if primary.tries_left == 0 {
+        Some(FallbackReason::PrimaryTriesExhausted)
+    } else {
+        None
+    };
+
+    match primary_fault {
+        None => Ok(AbSlotDecision::BootPrimary),
+        Some(reason) => {
+            if fallback.is_bootable() {
+                Ok(AbSlotDecision::BootFallback(reason))
+            } else {
+                Err(AbSlotFailure::NoBootableSlot)
+            }
+        }
+    }
+}
+
+/// Validates optional raw primary and fallback kernel headers and selects the A/B boot slot.
+pub fn select_ab_kernel_slot_from_bytes(
+    primary_bytes: Option<&[u8]>,
+    primary_tries_left: u32,
+    primary_counter_corrupt: bool,
+    fallback_bytes: Option<&[u8]>,
+    fallback_tries_left: u32,
+    fallback_counter_corrupt: bool,
+    expected_machine: u16,
+) -> Result<AbSlotDecision, AbSlotFailure> {
+    let primary = AbSlotStatus {
+        present: primary_bytes.is_some(),
+        pe_valid: primary_bytes
+            .is_some_and(|bytes| validate_slot_pe_header(bytes, expected_machine).is_ok()),
+        tries_left: primary_tries_left,
+        counter_corrupt: primary_counter_corrupt,
+    };
+    let fallback = AbSlotStatus {
+        present: fallback_bytes.is_some(),
+        pe_valid: fallback_bytes
+            .is_some_and(|bytes| validate_slot_pe_header(bytes, expected_machine).is_ok()),
+        tries_left: fallback_tries_left,
+        counter_corrupt: fallback_counter_corrupt,
+    };
+    select_ab_kernel_slot(primary, fallback)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn valid_pe32_plus_image(machine: u16, section_count: u16) -> [u8; 280] {
+        let mut buf = [0u8; 280];
+        buf[0..2].copy_from_slice(b"MZ");
+        buf[PE_OFFSET_FIELD..PE_OFFSET_FIELD + 4].copy_from_slice(&0x40u32.to_le_bytes());
+        buf[0x40..0x44].copy_from_slice(b"PE\0\0");
+        buf[0x44..0x46].copy_from_slice(&machine.to_le_bytes());
+        buf[0x46..0x48].copy_from_slice(&section_count.to_le_bytes());
+        buf[0x54..0x56].copy_from_slice(&112u16.to_le_bytes());
+        buf[0x58..0x5a].copy_from_slice(&PE32_PLUS_MAGIC.to_le_bytes());
+        buf
+    }
 
     #[test]
     fn watchdog_clamps_and_latches_safe_mode_without_looping() {
@@ -418,6 +700,189 @@ mod tests {
             RecoveryAction::EnterRecoveryShell
         );
     }
+
+    #[test]
+    fn ab_slot_pe_validator_checks_bounds_magic_and_sections() {
+        let valid = valid_pe32_plus_image(PE_MACHINE_X86_64, 2);
+        assert_eq!(validate_slot_pe_header(&valid, PE_MACHINE_X86_64), Ok(()));
+        assert_eq!(
+            validate_slot_pe_header(&[], PE_MACHINE_X86_64),
+            Err(SlotValidationError::TruncatedHeader)
+        );
+        assert_eq!(
+            validate_slot_pe_header(&valid[..63], PE_MACHINE_X86_64),
+            Err(SlotValidationError::TruncatedHeader)
+        );
+        assert_eq!(
+            validate_slot_pe_header(&valid, 0xaa64),
+            Err(SlotValidationError::WrongMachine)
+        );
+        // Truncate inside the second section header (0x40 + 24 + 112 + 80 = 280).
+        assert_eq!(
+            validate_slot_pe_header(&valid[..279], PE_MACHINE_X86_64),
+            Err(SlotValidationError::TruncatedHeader)
+        );
+
+        let mut bad_mz = valid;
+        bad_mz[0] = b'X';
+        assert_eq!(
+            validate_slot_pe_header(&bad_mz, PE_MACHINE_X86_64),
+            Err(SlotValidationError::BadMzSignature)
+        );
+
+        let mut low_off = valid;
+        low_off[PE_OFFSET_FIELD..PE_OFFSET_FIELD + 4].copy_from_slice(&0x20u32.to_le_bytes());
+        assert_eq!(
+            validate_slot_pe_header(&low_off, PE_MACHINE_X86_64),
+            Err(SlotValidationError::InvalidPeOffset)
+        );
+
+        let mut overflow_off = valid;
+        overflow_off[PE_OFFSET_FIELD..PE_OFFSET_FIELD + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            validate_slot_pe_header(&overflow_off, PE_MACHINE_X86_64),
+            Err(SlotValidationError::TruncatedHeader)
+        );
+
+        let mut bad_pe = valid;
+        bad_pe[0x40..0x44].copy_from_slice(b"NOPE");
+        assert_eq!(
+            validate_slot_pe_header(&bad_pe, PE_MACHINE_X86_64),
+            Err(SlotValidationError::BadPeSignature)
+        );
+
+        let mut bad_opt = valid;
+        bad_opt[0x58..0x5a].copy_from_slice(&0x010bu16.to_le_bytes());
+        assert_eq!(
+            validate_slot_pe_header(&bad_opt, PE_MACHINE_X86_64),
+            Err(SlotValidationError::BadOptionalMagic)
+        );
+
+        let mut tiny_opt = valid;
+        tiny_opt[0x54..0x56].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(
+            validate_slot_pe_header(&tiny_opt, PE_MACHINE_X86_64),
+            Err(SlotValidationError::BadOptionalMagic)
+        );
+    }
+
+    #[test]
+    fn ab_slot_selects_primary_when_healthy() {
+        let img = valid_pe32_plus_image(PE_MACHINE_X86_64, 1);
+        let decision = select_ab_kernel_slot_from_bytes(
+            Some(&img),
+            3,
+            false,
+            Some(&img),
+            u32::MAX,
+            false,
+            PE_MACHINE_X86_64,
+        )
+        .expect("healthy primary must be selected");
+        assert_eq!(decision, AbSlotDecision::BootPrimary);
+        assert_eq!(decision.slot(), AbSlot::Primary);
+        assert_eq!(decision.filename(), PRIMARY_KERNEL_FILENAME);
+        assert!(!decision.is_fallback());
+    }
+
+    #[test]
+    fn ab_slot_falls_back_on_invalid_missing_exhausted_or_corrupt_primary() {
+        let good = valid_pe32_plus_image(PE_MACHINE_X86_64, 1);
+        let mut bad = good;
+        bad[0] = 0;
+
+        let cases = [
+            (None, 3, false, FallbackReason::PrimaryMissing),
+            (
+                Some(bad.as_slice()),
+                3,
+                false,
+                FallbackReason::PrimaryInvalidPe,
+            ),
+            (
+                Some(good.as_slice()),
+                3,
+                true,
+                FallbackReason::PrimaryCounterCorrupt,
+            ),
+            (
+                Some(good.as_slice()),
+                0,
+                false,
+                FallbackReason::PrimaryTriesExhausted,
+            ),
+        ];
+        for (primary_bytes, tries_left, corrupt, expected_reason) in cases {
+            let decision = select_ab_kernel_slot_from_bytes(
+                primary_bytes,
+                tries_left,
+                corrupt,
+                Some(&good),
+                u32::MAX,
+                false,
+                PE_MACHINE_X86_64,
+            )
+            .expect("valid fallback must be selected");
+            assert_eq!(decision, AbSlotDecision::BootFallback(expected_reason));
+            assert_eq!(decision.slot(), AbSlot::Fallback);
+            assert_eq!(decision.filename(), FALLBACK_KERNEL_FILENAME);
+            assert!(decision.is_fallback());
+        }
+    }
+
+    #[test]
+    fn ab_slot_fails_closed_when_both_slots_unbootable() {
+        let good = valid_pe32_plus_image(PE_MACHINE_X86_64, 0);
+        let bad = [0u8; 32];
+        assert_eq!(
+            select_ab_kernel_slot_from_bytes(
+                Some(&bad),
+                3,
+                false,
+                Some(&bad),
+                u32::MAX,
+                false,
+                PE_MACHINE_X86_64,
+            ),
+            Err(AbSlotFailure::NoBootableSlot)
+        );
+        assert_eq!(
+            select_ab_kernel_slot_from_bytes(
+                Some(&good),
+                0,
+                false,
+                None,
+                u32::MAX,
+                false,
+                PE_MACHINE_X86_64,
+            ),
+            Err(AbSlotFailure::NoBootableSlot)
+        );
+        assert_eq!(
+            select_ab_kernel_slot_from_bytes(
+                Some(&good),
+                0,
+                false,
+                Some(&good),
+                0,
+                false,
+                PE_MACHINE_X86_64,
+            ),
+            Err(AbSlotFailure::NoBootableSlot)
+        );
+        assert_eq!(
+            select_ab_kernel_slot_from_bytes(
+                None,
+                0,
+                false,
+                Some(&good),
+                1,
+                true,
+                PE_MACHINE_X86_64,
+            ),
+            Err(AbSlotFailure::NoBootableSlot)
+        );
+    }
 }
 
 #[cfg(kani)]
@@ -510,5 +975,66 @@ mod kani_proofs {
             ),
             RecoveryAction::RetryTransient
         );
+    }
+
+    #[kani::proof]
+    fn kani_ab_slot_never_selects_unbootable_slot() {
+        let primary = AbSlotStatus {
+            present: kani::any(),
+            pe_valid: kani::any(),
+            tries_left: kani::any(),
+            counter_corrupt: kani::any(),
+        };
+        let fallback = AbSlotStatus {
+            present: kani::any(),
+            pe_valid: kani::any(),
+            tries_left: kani::any(),
+            counter_corrupt: kani::any(),
+        };
+        match select_ab_kernel_slot(primary, fallback) {
+            Ok(AbSlotDecision::BootPrimary) => {
+                assert!(primary.is_bootable());
+                assert_eq!(AbSlotDecision::BootPrimary.slot(), AbSlot::Primary);
+                assert_eq!(
+                    AbSlotDecision::BootPrimary.filename(),
+                    PRIMARY_KERNEL_FILENAME
+                );
+            }
+            Ok(AbSlotDecision::BootFallback(reason)) => {
+                assert!(!primary.is_bootable());
+                assert!(fallback.is_bootable());
+                let decision = AbSlotDecision::BootFallback(reason);
+                assert_eq!(decision.slot(), AbSlot::Fallback);
+                assert_eq!(decision.filename(), FALLBACK_KERNEL_FILENAME);
+                assert!(decision.is_fallback());
+                match reason {
+                    FallbackReason::PrimaryMissing => assert!(!primary.present),
+                    FallbackReason::PrimaryInvalidPe => {
+                        assert!(primary.present && !primary.pe_valid);
+                    }
+                    FallbackReason::PrimaryCounterCorrupt => {
+                        assert!(primary.present && primary.pe_valid && primary.counter_corrupt);
+                    }
+                    FallbackReason::PrimaryTriesExhausted => {
+                        assert!(
+                            primary.present
+                                && primary.pe_valid
+                                && !primary.counter_corrupt
+                                && primary.tries_left == 0
+                        );
+                    }
+                }
+            }
+            Err(AbSlotFailure::NoBootableSlot) => {
+                assert!(!primary.is_bootable());
+                assert!(!fallback.is_bootable());
+            }
+        }
+    }
+
+    #[kani::proof]
+    fn kani_ab_slot_pe_header_rejects_short_buffers() {
+        let buf: [u8; DOS_HEADER_MIN_LEN] = kani::any();
+        assert!(validate_slot_pe_header(&buf, PE_MACHINE_X86_64).is_err());
     }
 }
