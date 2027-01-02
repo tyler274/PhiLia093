@@ -66,7 +66,7 @@ pub const fn scroll_window(selected: usize, offset: usize, visible: usize, total
     let next = if clamped_sel < offset {
         clamped_sel
     } else if clamped_sel >= offset.saturating_add(visible) {
-        clamped_sel + 1 - visible
+        clamped_sel.saturating_add(1).saturating_sub(visible)
     } else {
         offset
     };
@@ -378,9 +378,8 @@ impl LayoutMetrics {
             return false;
         }
         match (self.logo, self.title) {
-            (Some((lx, _, lw, _)), Some((tx, _, _))) if tx >= lx => {
-                let _ = lw;
-                true
+            (Some((lx, _, lw, _)), Some((tx, _, _))) => {
+                tx >= lx.saturating_add(lw) && tx <= screen_width
             }
             (Some((lx, _, lw, _)), None) => {
                 let end = lx.saturating_add(lw);
@@ -463,5 +462,32 @@ mod tests {
                 assert!(ly.saturating_add(lh) <= m.panel.1);
             }
         }
+    }
+
+    #[test]
+    fn scroll_window_extreme_totals_and_centering_bounds() {
+        assert_eq!(scroll_window(usize::MAX, 0, 4, usize::MAX), usize::MAX - 4);
+        assert_eq!(
+            scroll_window(usize::MAX - 1, usize::MAX - 10, 4, usize::MAX),
+            usize::MAX - 4
+        );
+        let mut m = LayoutMetrics::compute(LayoutRequest {
+            screen: (1920, 1080),
+            entry_count: 4,
+            longest_title_chars: 28,
+            title_len: 25,
+            logo_dims: (160, 160),
+            show_logo: true,
+            animate_logo: false,
+            scale_mode: MenuScaleMode::Auto,
+            extra_footer_rows: 2,
+        });
+        assert!(m.is_centered_within(1920));
+        // Title overlapping logo or exceeding screen width must fail centering check.
+        m.logo = Some((100, 50, 80, 80));
+        m.title = Some((150, 60, 2));
+        assert!(!m.is_centered_within(1920));
+        m.title = Some((1921, 60, 2));
+        assert!(!m.is_centered_within(1920));
     }
 }

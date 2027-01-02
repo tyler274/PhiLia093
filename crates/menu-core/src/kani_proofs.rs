@@ -278,3 +278,50 @@ fn try_compute_and_checked_scroll_reject_invalid_geometry() {
         assert!(next <= total.saturating_sub(vis));
     }
 }
+
+#[kani::proof]
+fn rgb_lerp_overflow_free_and_clamped_to_endpoints() {
+    use crate::Rgb;
+
+    const STEPS: [usize; 6] = [
+        0,
+        1,
+        16,
+        (i64::MAX as usize) / 10,
+        i64::MAX as usize,
+        usize::MAX,
+    ];
+    let a = Rgb::new(kani::any(), kani::any(), kani::any());
+    let b = Rgb::new(kani::any(), kani::any(), kani::any());
+    let steps = STEPS[kani::any::<u8>() as usize % STEPS.len()];
+    let step = match kani::any::<u8>() % 5 {
+        0 => 0,
+        1 => 1,
+        2 => steps / 2,
+        3 => steps,
+        _ => usize::MAX,
+    };
+    let out = a.lerp(b, step, steps);
+    assert!((a.r.min(b.r)..=a.r.max(b.r)).contains(&out.r));
+    assert!((a.g.min(b.g)..=a.g.max(b.g)).contains(&out.g));
+    assert!((a.b.min(b.b)..=a.b.max(b.b)).contains(&out.b));
+    if steps == 0 || step == 0 {
+        assert_eq!(out, a);
+    } else if step >= steps {
+        assert_eq!(out, b);
+    }
+}
+
+#[kani::proof]
+fn scroll_window_extreme_totals_never_overflow() {
+    let sel: usize = kani::any();
+    let off: usize = kani::any();
+    let vis: usize = kani::any();
+    let total: usize = kani::any();
+    let next = scroll_window(sel, off, vis, total);
+    if total == 0 || vis == 0 || total <= vis {
+        assert_eq!(next, 0);
+    } else {
+        assert!(next <= total - vis);
+    }
+}
