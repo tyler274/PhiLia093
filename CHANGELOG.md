@@ -22,12 +22,18 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Synced `.agents/skills` to `fb3a66ce` (`#65`, `DAB-3447`).
 - Updated issue templates and bumped MB2 ESP image size to `64M` (`#67`,
   `DAB-3498`).
+- Aligned `philia093-multiboot2` license to `Apache-2.0` to match the rest of
+  the workspace and fenced `zeroize_slice` (`#73`, `DAB-3484`).
 
 ### Fixed
 
 - Updated `.github/workflows/{unsafe-ratchet,semver-check,release-publish}.yml`
   manifest paths to `crates/formal/` after `elysian-realm`'s 10-domain split
   (`#69`, `DAB-3498`).
+- Switched CRC-32 to a nibble lookup table and added checked `u32` FDT length
+  handling (`#71`).
+- Zeroized `HandoffPage` memory before freeing on `Drop` in `eficore-abi`
+  (`#72`, `DAB-3498`).
 
 ## [0.1.0-alpha.5] - 2026-12-27
 
