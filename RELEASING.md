@@ -29,6 +29,14 @@ until its artifacts are attached.
    `Release Tag` input to the tag name (for example `v0.0.8`). The workflow builds the tagged commit,
    uploads the binaries to the draft release, attests them, and then publishes the release.
 
+## Post-1.0.0 SemVer Policy
+
+Starting after `v1.0.0`, every feature, fix, or breaking PR merged to `PhiLia093` increments the version in `Cargo.toml`, `crates/{philia093,philia,demiurge}/Cargo.toml`, `crates/philia093/src/lib.rs`, `Cargo.lock`, and `CHANGELOG.md` according to SemVer 2.0.0:
+
+- `fix:`, `perf:`, `refactor:` -> **patch** (`x.y.(z+1)`)
+- `feat:` -> **minor** (`x.(y+1).0`)
+- Breaking changes (`feat!:` / `BREAKING CHANGE:`) -> **major** (`(x+1).0.0`)
+
 ## Notes
 
 - The release workflow builds the tag, not the branch it was dispatched on, so check the tag points at the

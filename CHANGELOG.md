@@ -8,6 +8,8 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-02
+
 ### Added
 
 - Added pure-safe `#![no_std]` `#![forbid(unsafe_code)]` `riscv64` UEFI/OpenSBI
@@ -19,6 +21,8 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Promoted workspace and published crates (`philia093`, `philia`, `demiurge`)
+  from `0.1.0-alpha.5` to stable `1.0.0` (`DAB-3479`, `DAB-3484`).
 - Synced `.agents/skills` to `fb3a66ce` (`#65`, `DAB-3447`).
 - Updated issue templates and bumped MB2 ESP image size to `64M` (`#67`,
   `DAB-3498`).
@@ -34,6 +38,9 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   handling (`#71`).
 - Zeroized `HandoffPage` memory before freeing on `Drop` in `eficore-abi`
   (`#72`, `DAB-3498`).
+- Hardened A/B dual-slot kernel fallback and boot counter (`#75`, `cc96ba90`).
+- Enforced 112-byte PE32+ minimum optional header size in
+  `validate_slot_pe_header` (`#76`, `fac71fbc`).
 
 ## [0.1.0-alpha.5] - 2026-12-27
 

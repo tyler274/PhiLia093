@@ -40,7 +40,7 @@ pub mod safe_buf;
 pub const PHILIA_BOOT_NAME: &str = "PhiLia093";
 
 /// Current crate release version.
-pub const PHILIA_VERSION: PhiliaVersion = PhiliaVersion::new(0, 1, 0, Some("alpha.5"));
+pub const PHILIA_VERSION: PhiliaVersion = PhiliaVersion::new(1, 0, 0, None);
 
 /// Magic identifier tagging a serialized [`BootHandoffContract`] header (`"PL093HND"`).
 pub const PHILIA_HANDOFF_MAGIC: [u8; 8] = *b"PL093HND";
@@ -969,8 +969,8 @@ mod tests {
     #[test]
     fn version_display_and_semver_ordering() {
         assert_eq!(PHILIA_BOOT_NAME, "PhiLia093");
-        assert_eq!(PHILIA_VERSION.to_string(), "0.1.0-alpha.5");
-        assert!(PHILIA_VERSION.is_prerelease());
+        assert_eq!(PHILIA_VERSION.to_string(), "1.0.0");
+        assert!(!PHILIA_VERSION.is_prerelease());
 
         let alpha1 = PhiliaVersion::new(0, 1, 0, Some("alpha.1"));
         let alpha3 = PhiliaVersion::new(0, 1, 0, Some("alpha.3"));
@@ -979,19 +979,26 @@ mod tests {
         let release = PhiliaVersion::new(0, 1, 0, None);
         let minor_bump = PhiliaVersion::new(0, 2, 0, None);
         let major_bump = PhiliaVersion::new(1, 0, 0, None);
+        let next_minor = PhiliaVersion::new(1, 4, 2, None);
+        let next_major = PhiliaVersion::new(2, 0, 0, None);
 
+        assert!(alpha3.is_prerelease());
         assert!(alpha1 < alpha3);
-        assert!(alpha3 < PHILIA_VERSION);
-        assert!(PHILIA_VERSION < alpha10);
+        assert!(alpha3 < alpha10);
         assert!(alpha10 < beta1);
         assert!(beta1 < release);
         assert!(release < minor_bump);
         assert!(minor_bump < major_bump);
+        assert_eq!(major_bump, PHILIA_VERSION);
+        assert!(PHILIA_VERSION < next_minor);
+        assert!(next_minor < next_major);
 
-        assert!(PHILIA_VERSION.is_compatible_with(release));
-        assert!(!PHILIA_VERSION.is_compatible_with(minor_bump));
-        assert!(!PHILIA_VERSION.is_compatible_with(major_bump));
-        assert!(major_bump.is_compatible_with(PhiliaVersion::new(1, 4, 2, None)));
+        assert!(alpha3.is_compatible_with(release));
+        assert!(!alpha3.is_compatible_with(minor_bump));
+        assert!(!alpha3.is_compatible_with(PHILIA_VERSION));
+        assert!(!PHILIA_VERSION.is_compatible_with(release));
+        assert!(PHILIA_VERSION.is_compatible_with(next_minor));
+        assert!(!PHILIA_VERSION.is_compatible_with(next_major));
     }
 
     #[test]
