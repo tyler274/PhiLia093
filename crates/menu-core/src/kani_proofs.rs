@@ -14,6 +14,42 @@ use alloc::vec;
 fn high_contrast_palette_wcag_aaa_all_pairs() {
     let hc = MenuPalette::for_preset(MenuThemeId::HighContrast);
     assert!(hc.meets_wcag_aaa());
+    assert!(hc.meets_wcag_aa());
+}
+
+#[kani::proof]
+fn all_builtin_themes_meet_wcag_aa() {
+    let sel: u8 = kani::any();
+    let preset = match sel % 3 {
+        0 => MenuThemeId::Elysia,
+        1 => MenuThemeId::HighContrast,
+        _ => MenuThemeId::Twilight,
+    };
+    let palette = MenuPalette::for_preset(preset);
+    assert!(palette.meets_wcag_aa());
+    assert!(palette.min_contrast_ratio_x100() >= 450);
+}
+
+#[kani::proof]
+fn layout_1280x800_and_hidpi_centered_and_in_bounds() {
+    const SCREENS: [(usize, usize); 4] = [(1280, 800), (1920, 1080), (2560, 1440), (3840, 2160)];
+    let idx = kani::any::<u8>() as usize % SCREENS.len();
+    let screen = SCREENS[idx];
+    let m = LayoutMetrics::compute(LayoutRequest {
+        screen,
+        entry_count: 4,
+        longest_title_chars: 28,
+        title_len: 25,
+        logo_dims: (160, 160),
+        show_logo: true,
+        animate_logo: true,
+        scale_mode: MenuScaleMode::Auto,
+        extra_footer_rows: 2,
+    });
+    assert!(m.is_centered_within(screen.0));
+    assert!(m.panel.0.saturating_add(m.panel.2) <= screen.0);
+    assert!(m.panel.1.saturating_add(m.panel.3) <= screen.1);
+    assert!(m.footer_y < m.panel.1.saturating_add(m.panel.3));
 }
 
 #[kani::proof]

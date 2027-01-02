@@ -33,8 +33,8 @@ const BOUNCE_TICKS: usize = 16;
 /// How many pixels the cursor moves per millimeter reported by a relative pointer.
 const PIXELS_PER_MILLIMETER: i64 = 8;
 
-/// Hotkey legend shown in the footer row.
-const HOTKEY_BAR: &str = "Enter Boot  / Search  e Edit  h Contrast  f Setup  r Reboot  p Off";
+/// Concise ASCII keybind hint legend shown in the footer row (`<= 66` cols).
+const HOTKEY_BAR: &str = "Enter Boot  / Find  e Edit  h Theme  f Setup  r Reboot  p Off";
 
 /// Mouse cursor bitmap (`X` = outline, `.` = fill).
 const CURSOR: [&str; 16] = [
@@ -702,7 +702,7 @@ fn render_base(
             title,
             to_blt(palette.accent),
         );
-        // Subtle champagne-gold crystalline rule beneath the header title.
+        // Symmetrical champagne-gold crystalline rule beneath the header title.
         let rule_w = title.chars().count().saturating_mul(GLYPH_SIZE * scale);
         let rule_y = y
             .saturating_add(GLYPH_SIZE * scale)
@@ -711,7 +711,14 @@ fn render_base(
             fb.fill_rect(x, rule_y, rule_w, scale, to_blt(palette.gold_hairline));
             if !high_contrast {
                 let accent_w = rule_w / 3;
-                fb.fill_rect(x, rule_y, accent_w, scale, to_blt(palette.panel_edge));
+                let center_x = x.saturating_add(rule_w.saturating_sub(accent_w) / 2);
+                fb.fill_rect(
+                    center_x,
+                    rule_y,
+                    accent_w,
+                    scale,
+                    to_blt(palette.panel_edge),
+                );
             }
         }
     }
@@ -1032,7 +1039,7 @@ fn render_frame(
             read_only: false, ..
         } => String::from("Enter Boot with edited cmdline  Esc Cancel"),
         _ => match state.remaining_ms() {
-            Some(ms) => format!("Boot in {} s.", ms.div_ceil(1000)),
+            Some(ms) => format!("Auto-boot in {} s (any key pauses)", ms.div_ceil(1000)),
             None if matches!(state.mode(), MenuMode::Profiles { .. }) => {
                 let is_rollback = match state.mode() {
                     MenuMode::Profiles { parent_index, .. } => {
@@ -1051,6 +1058,12 @@ fn render_frame(
             None if matches!(state.mode(), MenuMode::Search { .. }) => {
                 String::from("Type to filter  Enter Boot  Esc Clear")
             }
+            None if state.is_auto_boot_paused() => format!(
+                "Paused  {}/{}  {}",
+                selected_row.saturating_add(1).min(visible_indices.len()),
+                visible_indices.len(),
+                if high_contrast { "WCAG-AAA" } else { "Elysia" }
+            ),
             None => format!(
                 "{}/{}  {}",
                 selected_row.saturating_add(1).min(visible_indices.len()),

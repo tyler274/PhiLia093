@@ -8,6 +8,27 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+### Added
+
+- Added `MenuPalette::meets_wcag_aa`, `MenuPalette::min_contrast_ratio_x100`,
+  `LayoutMetrics::is_centered_within`, `HOTKEY_BAR_MAX_COLS`, and
+  `MenuState::{is_auto_boot_paused, pause_countdown}` in `philia093-menu-core`
+  (`DAB-3770`).
+- Added unit tests and zero-`kani::assume` Kani proofs covering WCAG AA/AAA
+  contrast across all built-in presets, `1280x800` and HiDPI centering symmetry,
+  and auto-boot pause state transitions (`DAB-3770`).
+
+### Changed
+
+- Polished graphical boot menu artwork presentation and comfort feedback:
+  concise 61-column ASCII hotkey footer, clearer auto-boot countdown/pause
+  status text (`Auto-boot in N s (any key pauses)` / `Paused`), and
+  symmetrical champagne-gold and sakura header accent rule (`DAB-3770`).
+- Bumped workspace and published crates (`philia093`, `philia`, `demiurge`)
+  from `1.0.0` to `1.1.0` per post-`1.0.0` SemVer policy (`DAB-3770`).
+
 ## [1.0.0] - 2027-01-02
 
 ### Added

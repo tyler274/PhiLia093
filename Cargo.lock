@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "demiurge"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "philia093",
 ]
@@ -254,18 +254,18 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "philia"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "philia093",
 ]
 
 [[package]]
 name = "philia093"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "philia093-bls"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "loom",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-boot"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "jaarg",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-build"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "philia093",
  "png",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-config"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "loom",
  "philia093",
@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-eficore"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "bitflags",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-eficore-abi"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "elymalloc",
@@ -341,11 +341,11 @@ dependencies = [
 
 [[package]]
 name = "philia093-memtest-core"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "philia093-memtest-efi"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "philia093-memtest-core",
  "philia093-menu-core",
@@ -355,18 +355,18 @@ dependencies = [
 
 [[package]]
 name = "philia093-menu-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "loom",
 ]
 
 [[package]]
 name = "philia093-multiboot2"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "philia093-parsing"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "sha2",
@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-test-payload"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "hex",
  "log",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "philia093-zfs"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "elysia-zfs",

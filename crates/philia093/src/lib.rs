@@ -969,7 +969,7 @@ mod tests {
     #[test]
     fn version_display_and_semver_ordering() {
         assert_eq!(PHILIA_BOOT_NAME, "PhiLia093");
-        assert_eq!(PHILIA_VERSION.to_string(), "1.0.0");
+        assert_eq!(PHILIA_VERSION.to_string(), "1.1.0");
         assert!(!PHILIA_VERSION.is_prerelease());
 
         let alpha1 = PhiliaVersion::new(0, 1, 0, Some("alpha.1"));
