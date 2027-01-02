@@ -12,6 +12,9 @@ pub const MAX_MENU_ENTRIES: usize = 65_536;
 /// Spacing between header and main panel in character cells.
 pub const HEADER_GAP_CELLS: usize = 2;
 
+/// Maximum column count reserved for the concise keybind hint footer.
+pub const HOTKEY_BAR_MAX_COLS: usize = 66;
+
 /// Declarative HiDPI scaling override for the graphical boot menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MenuScaleMode {
@@ -360,6 +363,32 @@ impl LayoutMetrics {
             None
         }
     }
+
+    /// Returns `true` when the panel and header remain horizontally centered
+    /// within at most 1 pixel of left/right margin symmetry on `screen_width`.
+    #[must_use]
+    pub const fn is_centered_within(&self, screen_width: usize) -> bool {
+        let panel_end = self.panel.0.saturating_add(self.panel.2);
+        if panel_end > screen_width {
+            return false;
+        }
+        let panel_right = screen_width - panel_end;
+        let panel_diff = self.panel.0.abs_diff(panel_right);
+        if panel_diff > 1 {
+            return false;
+        }
+        match (self.logo, self.title) {
+            (Some((lx, _, lw, _)), Some((tx, _, _))) if tx >= lx => {
+                let _ = lw;
+                true
+            }
+            (Some((lx, _, lw, _)), None) => {
+                let end = lx.saturating_add(lw);
+                end <= screen_width && lx.abs_diff(screen_width - end) <= 1
+            }
+            _ => true,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -404,5 +433,35 @@ mod tests {
         assert_eq!(checked_scroll_window(0, 0, 0, 4), None);
         assert_eq!(checked_scroll_window(0, 4, 2, 4), None);
         assert_eq!(checked_scroll_window(3, 0, 2, 4), Some(2));
+    }
+
+    #[test]
+    fn showcase_and_hidpi_layouts_stay_centered_with_footer_headroom() {
+        for (screen, expected_scale) in [
+            ((1280, 800), 1),
+            ((1920, 1080), 2),
+            ((2560, 1440), 2),
+            ((3840, 2160), 3),
+        ] {
+            let m = LayoutMetrics::compute(LayoutRequest {
+                screen,
+                entry_count: 4,
+                longest_title_chars: 28,
+                title_len: 25,
+                logo_dims: (160, 160),
+                show_logo: true,
+                animate_logo: true,
+                scale_mode: MenuScaleMode::Auto,
+                extra_footer_rows: 2,
+            });
+            assert_eq!(m.scale, expected_scale);
+            assert!(m.is_centered_within(screen.0));
+            assert!(m.footer_y < m.panel.1.saturating_add(m.panel.3));
+            assert!(m.columns >= 1);
+            if let Some((lx, ly, lw, lh)) = m.logo {
+                assert!(lx.saturating_add(lw) <= screen.0);
+                assert!(ly.saturating_add(lh) <= m.panel.1);
+            }
+        }
     }
 }

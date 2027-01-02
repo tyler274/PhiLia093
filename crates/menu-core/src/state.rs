@@ -136,6 +136,8 @@ pub struct MenuState {
     mode: MenuMode,
     /// Active countdown in milliseconds, cleared on first user input.
     remaining_ms: Option<u64>,
+    /// True once an active auto-boot countdown was paused by user interaction.
+    auto_boot_paused: bool,
     /// Live WCAG AAA high-contrast toggle.
     high_contrast: bool,
     /// True when `elysian-eac` forces read-only command lines.
@@ -193,6 +195,7 @@ impl MenuState {
             selected,
             mode: MenuMode::List,
             remaining_ms: timeout_ms,
+            auto_boot_paused: false,
             high_contrast,
             eac_locked,
             editor_enabled,
@@ -217,6 +220,19 @@ impl MenuState {
     #[must_use]
     pub fn remaining_ms(&self) -> Option<u64> {
         self.remaining_ms
+    }
+
+    /// True once an active auto-boot countdown was paused by user interaction.
+    #[must_use]
+    pub const fn is_auto_boot_paused(&self) -> bool {
+        self.auto_boot_paused
+    }
+
+    /// Pauses an active auto-boot countdown and records paused feedback state.
+    pub fn pause_countdown(&mut self) {
+        if self.remaining_ms.take().is_some() {
+            self.auto_boot_paused = true;
+        }
     }
 
     /// True when WCAG AAA high-contrast mode is active.
@@ -322,7 +338,7 @@ impl MenuState {
             MenuMode::List | MenuMode::Search { .. } => self.selected = clamped,
             MenuMode::EditCmdline { .. } => {}
         }
-        self.remaining_ms = None;
+        self.pause_countdown();
     }
 
     /// Advances the auto-boot countdown by `delta_ms`.
@@ -349,7 +365,7 @@ impl MenuState {
     /// Processes a single key event and returns the next [`MenuOutcome`].
     pub fn handle_key(&mut self, key: MenuKey, page_size: usize) -> MenuOutcome {
         let page = page_size.max(1);
-        self.remaining_ms = None;
+        self.pause_countdown();
 
         match self.mode.clone() {
             MenuMode::List => self.handle_list_key(key, page),
@@ -924,5 +940,41 @@ mod tests {
             assert!(m.panel.0 + m.panel.2 <= screen.0);
             assert!(m.panel.1 + m.panel.3 <= screen.1);
         }
+    }
+
+    #[test]
+    fn countdown_pause_feedback_and_builtin_wcag_aa() {
+        let entries = vec![MenuEntryMeta {
+            title: String::from("Elysia"),
+            name: String::from("elysia"),
+            id: String::from("elysia"),
+            group_key: String::from("elysia"),
+            profile_name: None,
+            is_extra_profile: false,
+            is_default: true,
+            cmdline: String::new(),
+        }];
+        let mut st = MenuState::new(entries.clone(), Some(5_000), false, false, true, true, true);
+        assert!(!st.is_auto_boot_paused());
+        assert_eq!(st.tick(1_000), MenuOutcome::Pending);
+        assert!(!st.is_auto_boot_paused());
+        assert_eq!(st.handle_key(MenuKey::Down, 4), MenuOutcome::Pending);
+        assert!(st.is_auto_boot_paused());
+        assert_eq!(st.remaining_ms(), None);
+
+        let mut no_timer = MenuState::new(entries, None, false, false, true, true, true);
+        let _ = no_timer.handle_key(MenuKey::Down, 4);
+        assert!(!no_timer.is_auto_boot_paused());
+
+        for preset in [
+            MenuThemeId::Elysia,
+            MenuThemeId::HighContrast,
+            MenuThemeId::Twilight,
+        ] {
+            let p = MenuPalette::for_preset(preset);
+            assert!(p.meets_wcag_aa(), "preset {preset:?} below WCAG AA");
+            assert!(p.min_contrast_ratio_x100() >= 450);
+        }
+        assert!(MenuPalette::for_preset(MenuThemeId::HighContrast).meets_wcag_aaa());
     }
 }

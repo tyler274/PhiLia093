@@ -221,13 +221,37 @@ impl MenuPalette {
     /// Checks whether every foreground/background text pair meets WCAG AAA (>= 7.00:1).
     #[must_use]
     pub const fn meets_wcag_aaa(&self) -> bool {
-        contrast_ratio_x100(self.text, self.panel) >= 700
-            && contrast_ratio_x100(self.text_selected, self.pill_selected) >= 700
-            && contrast_ratio_x100(self.text_muted, self.panel) >= 700
-            && contrast_ratio_x100(self.accent, self.bg_top) >= 700
-            && contrast_ratio_x100(self.gold, self.panel) >= 700
-            && contrast_ratio_x100(self.lock_fg, self.lock_bg) >= 700
-            && contrast_ratio_x100(self.badge_fg, self.badge_bg) >= 700
+        self.min_contrast_ratio_x100() >= 700
+    }
+
+    /// Checks whether every foreground/background text pair meets WCAG AA (>= 4.50:1).
+    #[must_use]
+    pub const fn meets_wcag_aa(&self) -> bool {
+        self.min_contrast_ratio_x100() >= 450
+    }
+
+    /// Returns the minimum WCAG 2.x contrast ratio (scaled by `100`) across
+    /// all seven foreground/background text pairs in this palette.
+    #[must_use]
+    pub const fn min_contrast_ratio_x100(&self) -> u32 {
+        let pairs = [
+            contrast_ratio_x100(self.text, self.panel),
+            contrast_ratio_x100(self.text_selected, self.pill_selected),
+            contrast_ratio_x100(self.text_muted, self.panel),
+            contrast_ratio_x100(self.accent, self.bg_top),
+            contrast_ratio_x100(self.gold, self.panel),
+            contrast_ratio_x100(self.lock_fg, self.lock_bg),
+            contrast_ratio_x100(self.badge_fg, self.badge_bg),
+        ];
+        let mut min = pairs[0];
+        let mut i = 1;
+        while i < pairs.len() {
+            if pairs[i] < min {
+                min = pairs[i];
+            }
+            i += 1;
+        }
+        min
     }
 }
 
