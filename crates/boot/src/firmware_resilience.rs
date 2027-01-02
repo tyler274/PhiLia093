@@ -295,7 +295,7 @@ pub const PE32_PLUS_MAGIC: u16 = 0x020b;
 const DOS_HEADER_MIN_LEN: usize = 0x40;
 const PE_OFFSET_FIELD: usize = 0x3c;
 const COFF_HEADER_LEN: usize = 24;
-const PE_OPTIONAL_MAGIC_MIN_LEN: usize = 2;
+const PE_OPTIONAL_HDR_MIN_LEN: usize = 112;
 const PE_SECTION_ENTRY_LEN: usize = 40;
 
 /// Failure reason reported by [`validate_slot_pe_header`].
@@ -364,7 +364,7 @@ pub fn validate_slot_pe_header(
         bytes[pe_offset + 20],
         bytes[pe_offset + 21],
     ]));
-    if opt_hdr_size < PE_OPTIONAL_MAGIC_MIN_LEN {
+    if opt_hdr_size < PE_OPTIONAL_HDR_MIN_LEN {
         return Err(SlotValidationError::BadOptionalMagic);
     }
     let Some(opt_end) = coff_end.checked_add(opt_hdr_size) else {
@@ -763,6 +763,30 @@ mod tests {
         assert_eq!(
             validate_slot_pe_header(&tiny_opt, PE_MACHINE_X86_64),
             Err(SlotValidationError::BadOptionalMagic)
+        );
+
+        // Every optional header shorter than the 112-byte PE32+ minimum must fail.
+        for short_size in 2u16..112 {
+            let mut short_opt = valid;
+            short_opt[0x54..0x56].copy_from_slice(&short_size.to_le_bytes());
+            assert_eq!(
+                validate_slot_pe_header(&short_opt, PE_MACHINE_X86_64),
+                Err(SlotValidationError::BadOptionalMagic)
+            );
+        }
+
+        // Optional headers at or above 112 bytes pass when the buffer covers them.
+        let mut min_opt = valid;
+        min_opt[0x54..0x56].copy_from_slice(&112u16.to_le_bytes());
+        assert_eq!(validate_slot_pe_header(&min_opt, PE_MACHINE_X86_64), Ok(()));
+
+        let mut larger_opt = [0u8; 0x40 + 24 + 128 + 2 * 40];
+        larger_opt[..0x58].copy_from_slice(&valid[..0x58]);
+        larger_opt[0x54..0x56].copy_from_slice(&128u16.to_le_bytes());
+        larger_opt[0x58..0x5a].copy_from_slice(&PE32_PLUS_MAGIC.to_le_bytes());
+        assert_eq!(
+            validate_slot_pe_header(&larger_opt, PE_MACHINE_X86_64),
+            Ok(())
         );
     }
 
