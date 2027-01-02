@@ -8,6 +8,32 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
+### Added
+
+- Added checked `Framebuffer::try_copy_from(&mut self, other: &Framebuffer) -> Result<()>`
+  in `philia093-eficore` (`#80`, `DAB-3764`).
+- Added unit tests and two assume-free Kani harnesses in `philia093-menu-core`
+  covering RGB interpolation, scroll-window bounds, and layout centering
+  (`#80`, `DAB-3764`).
+
+### Fixed
+
+- Widened `Rgb::lerp` and `lerp_channel` to `i128` to eliminate sign-wrap and
+  multiplication overflow, made `scroll_window` overflow-free at `usize::MAX`,
+  and tightened `LayoutMetrics::is_centered_within` non-overlap and screen-width
+  checks (`#80`, `DAB-3764`).
+- Hardened `Framebuffer` clipping (`y >= end_y`), empty-dimension `blit_changes`,
+  `blit_region` bounds, and graphical GOP menu `try_compute`, `try_copy_from`,
+  and `u128`/`i128` pointer/shape math (`#80`, `DAB-3764`).
+
+### Changed
+
+- Bumped workspace and published crates (`philia093`, `philia`, `demiurge`)
+  from `1.2.0` to `1.3.0` per post-`1.0.0` SemVer 2.0.0 policy (`DAB-3479`,
+  `DAB-3764`).
+
 ## [1.2.0] - 2027-01-02
 
 ### Added
